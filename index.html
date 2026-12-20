@@ -38,9 +38,15 @@
   <meta name="twitter:image" content="https://vishnu-000.github.io/EducateVLSI/assets/EducateVLSI_BannerImage.jpg">
   <meta name="twitter:image:alt" content="EducateVLSI Physical Design Engineering Workstation">
 
-  <!-- Favicon & Stylesheet -->
+  <!-- Favicon, PWA Manifest & Stylesheet -->
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
   <link rel="icon" type="image/jpeg" href="assets/EducateVLSI_Logo.jpg">
-  <link rel="apple-touch-icon" href="assets/EducateVLSI_Logo.jpg">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="EducateVLSI">
   <link rel="stylesheet" href="styles.css">
 
   <!-- KaTeX for Publication-Grade VLSI Formula Rendering -->
@@ -2642,6 +2648,7 @@
             <li><a href="https://www.youtube.com/@EducateVLSI/videos" target="_blank" rel="noopener noreferrer">Latest Videos</a></li>
             <li><a href="https://www.youtube.com/@EducateVLSI/playlists" target="_blank" rel="noopener noreferrer">TCL Playlists</a></li>
             <li><a href="https://www.youtube.com/@EducateVLSI/community" target="_blank" rel="noopener noreferrer">Community Updates</a></li>
+            <li><button type="button" class="footer-install-link" id="footerInstallAppBtn">📲 Install as Web App</button></li>
           </ul>
         </div>
       </div>
@@ -2879,6 +2886,19 @@
       </div>
     </div>
   </div>
+
+  <!-- PWA Install Notification Banner for New Visitors -->
+  <aside class="pwa-install-banner" id="pwaInstallBanner" role="status" aria-live="polite" hidden>
+    <img src="assets/icons/icon-192.png" alt="EducateVLSI App Icon" class="pwa-banner-icon">
+    <div class="pwa-banner-text">
+      <strong class="pwa-banner-title">Install EducateVLSI App</strong>
+      <span class="pwa-banner-desc" id="pwaBannerDesc">Add to your desktop or home screen for instant, full-screen access.</span>
+    </div>
+    <div class="pwa-banner-actions">
+      <button type="button" class="btn-primary pwa-install-btn" id="pwaInstallBtn">Install</button>
+      <button type="button" class="pwa-dismiss-btn" id="pwaDismissBtn" aria-label="Dismiss install notification" title="Dismiss">&times;</button>
+    </div>
+  </aside>
 
   <!-- Floating Page Up / Page Down Scroll Controls -->
   <aside class="page-scroll-controls" id="pageScrollControls" aria-label="Page Scrolling Controls">

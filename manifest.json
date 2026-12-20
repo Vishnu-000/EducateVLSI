@@ -1,0 +1,53 @@
+{
+  "name": "EducateVLSI — Silicon Academy & PD Workstation",
+  "short_name": "EducateVLSI",
+  "description": "Master ASIC Physical Design from ECE fundamentals to sub-3nm GAA tapeouts with interactive GUIs, 25 lessons, 74 flashcards, 12 calculators, and a live TCL terminal.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07090e",
+  "theme_color": "#07090e",
+  "lang": "en",
+  "categories": ["education", "productivity", "developer"],
+  "icons": [
+    {
+      "src": "/assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "LEARN Academy",
+      "short_name": "Academy",
+      "url": "/#learn",
+      "icons": [{ "src": "/assets/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "TCL Practice Lab",
+      "short_name": "TCL Lab",
+      "url": "/#tcl-practice",
+      "icons": [{ "src": "/assets/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Interview Flashcards",
+      "short_name": "Flashcards",
+      "url": "/#flashcards",
+      "icons": [{ "src": "/assets/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

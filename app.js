@@ -2042,6 +2042,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initFooterStudyGates();
   initPdfAuthGuard();
   applyAuthGates();
+  initPwaSupport();
 });
 
 /* ==========================================================================
@@ -8954,6 +8955,142 @@ function initTclPracticeLab() {
   });
 
   refreshTclLabUI();
+}
+
+/* ==========================================================================
+   Progressive Web App (PWA) Service Worker & Install Prompt Banner
+   ========================================================================== */
+const PWA_DISMISS_KEY = 'educatevlsi_pwa_dismissed_at';
+let deferredInstallPrompt = null;
+
+function isRunningStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+}
+
+function isIosDevice() {
+  return /iphone|ipad|ipod/i.test(window.navigator.userAgent || '') && !window.MSStream;
+}
+
+function wasInstallRecentlyDismissed() {
+  try {
+    const ts = parseInt(localStorage.getItem(PWA_DISMISS_KEY) || '0', 10);
+    if (!ts) return false;
+    return (Date.now() - ts) < (7 * 24 * 60 * 60 * 1000);
+  } catch {
+    return false;
+  }
+}
+
+function showPwaBanner(forceShow = false) {
+  const banner = document.getElementById('pwaInstallBanner');
+  const desc = document.getElementById('pwaBannerDesc');
+  const installBtn = document.getElementById('pwaInstallBtn');
+  if (!banner || isRunningStandalone()) return;
+  if (!forceShow && wasInstallRecentlyDismissed()) return;
+
+  if (deferredInstallPrompt) {
+    if (desc) desc.textContent = 'Install EducateVLSI on your laptop or phone for fast, app-like access.';
+    if (installBtn) {
+      installBtn.hidden = false;
+      installBtn.textContent = 'Install';
+    }
+  } else if (isIosDevice()) {
+    if (desc) desc.textContent = 'On iPhone/iPad: tap Share (↑) then "Add to Home Screen".';
+    if (installBtn) {
+      installBtn.hidden = true;
+    }
+  } else {
+    if (desc) desc.textContent = 'Install from your browser menu (⋮ → "Install EducateVLSI" / "Add to Home Screen").';
+    if (installBtn) {
+      installBtn.hidden = !forceShow;
+      installBtn.textContent = 'Got it';
+    }
+  }
+
+  banner.hidden = false;
+}
+
+function hidePwaBanner(rememberDismiss = false) {
+  const banner = document.getElementById('pwaInstallBanner');
+  if (banner) banner.hidden = true;
+  if (rememberDismiss) {
+    try { localStorage.setItem(PWA_DISMISS_KEY, String(Date.now())); } catch { /* ignore */ }
+  }
+}
+
+async function triggerPwaInstall() {
+  if (deferredInstallPrompt) {
+    try {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (choice && choice.outcome === 'accepted') {
+        hidePwaBanner(false);
+        showToast('Installing EducateVLSI Web App! 🎉');
+      } else {
+        hidePwaBanner(true);
+      }
+    } catch {
+      hidePwaBanner(true);
+    }
+    return;
+  }
+  showPwaBanner(true);
+}
+
+function initPwaSupport() {
+  // Register Service Worker on http(s) origins
+  if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch((err) => {
+        console.warn('ServiceWorker registration skipped:', err);
+      });
+    });
+  }
+
+  const installBtn = document.getElementById('pwaInstallBtn');
+  const dismissBtn = document.getElementById('pwaDismissBtn');
+  const footerBtn = document.getElementById('footerInstallAppBtn');
+
+  if (installBtn) {
+    installBtn.addEventListener('click', () => {
+      if (deferredInstallPrompt) triggerPwaInstall();
+      else hidePwaBanner(true);
+    });
+  }
+  if (dismissBtn) {
+    dismissBtn.addEventListener('click', () => hidePwaBanner(true));
+  }
+  if (footerBtn) {
+    if (isRunningStandalone()) {
+      footerBtn.hidden = true;
+    } else {
+      footerBtn.addEventListener('click', () => triggerPwaInstall());
+    }
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!isRunningStandalone() && !wasInstallRecentlyDismissed()) {
+      setTimeout(() => showPwaBanner(false), 1200);
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    hidePwaBanner(false);
+    if (footerBtn) footerBtn.hidden = true;
+    showToast('EducateVLSI installed as an app! 🚀');
+  });
+
+  // Show helpful install notification for new page loaders (even on iOS Safari / browsers before prompt fires)
+  if (!isRunningStandalone() && !wasInstallRecentlyDismissed()) {
+    setTimeout(() => {
+      showPwaBanner(false);
+    }, 2200);
+  }
 }
 
 
