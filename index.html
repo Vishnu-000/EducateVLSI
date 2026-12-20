@@ -130,6 +130,9 @@
       <div class="status-pill-item">
         <span>Academy: <strong class="gradient-text">24 Deep Lessons (ECE to 3nm GAA)</strong></span>
       </div>
+      <div class="status-pill-item" id="ribbonUserStatus">
+        <span>Account: <button type="button" class="ribbon-auth-link" id="ribbonAuthTrigger">Guest Mode (Sign In)</button></span>
+      </div>
       <div class="status-pill-item">
         <span>Channel: <a href="https://www.youtube.com/@EducateVLSI" target="_blank" rel="noopener noreferrer" style="color:var(--accent-cyan); text-decoration:none; font-weight:700;">@EducateVLSI</a></span>
       </div>
@@ -169,6 +172,13 @@
                 <div>
                   <strong>TCL Script Builder</strong>
                   <small>Automated flow generator</small>
+                </div>
+              </a>
+              <a href="#tcl-practice" class="nav-dropdown-item" id="navLinkTclPractice">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-emerald)" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="7 9 10 12 7 15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>
+                <div>
+                  <strong>TCL Terminal Practice</strong>
+                  <small>Live shell, editor &amp; labs</small>
                 </div>
               </a>
               <a href="#checklists" class="nav-dropdown-item" id="navLinkChecklists">
@@ -216,6 +226,12 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 3a6 6 0 0 0 9 9 9 0 1 1-9-9Z"/>
           </svg>
+        </button>
+        <button type="button" class="btn-auth-nav" id="navAuthBtn" aria-label="Sign in or manage account">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span id="navAuthLabel">Sign In</span>
         </button>
         <a href="https://www.youtube.com/@EducateVLSI" target="_blank" rel="noopener noreferrer" class="btn-youtube-nav" id="navYoutubeSubscribeBtn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -1709,6 +1725,157 @@
   </section>
 
   <!-- =========================================================================
+       TCL Terminal Practice Area (Live Interactive Sandbox & EDA Labs)
+       ========================================================================= -->
+  <section class="section-spacer" id="tcl-practice">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-pretitle">// HANDS-ON EDA SHELL &amp; SCRIPTING SANDBOX</span>
+        <h2 class="section-title">TCL Terminal <span class="gradient-text">Practice Lab</span></h2>
+        <p class="section-subtitle">
+          Practice real TCL scripting and Synopsys ICC2 / PrimeTime commands directly in your browser. Run one-liners in the live REPL, execute multi-line scripts, and complete guided VLSI challenges.
+        </p>
+      </div>
+
+      <!-- Lab Telemetry Bar -->
+      <div class="tcl-lab-topbar">
+        <div class="tcl-lab-stats">
+          <div class="tcl-stat-pill">
+            <span class="status-dot-active"></span>
+            <span>Shell: <strong id="tclActiveModeLabel">tclsh 8.6 (Mock EDA)</strong></span>
+          </div>
+          <div class="tcl-stat-pill">
+            <span>Challenges: <strong class="gradient-text" id="tclChallengeProgress">0 / 8 Solved</strong></span>
+          </div>
+          <div class="tcl-stat-pill">
+            <span>Saved Scripts: <strong id="tclSavedCount">0</strong></span>
+          </div>
+          <div class="tcl-stat-pill">
+            <span>Clock: <strong id="tclVirtualClk">2.50 ns</strong></span>
+          </div>
+        </div>
+        <div class="tcl-lab-mode-switch" role="group" aria-label="Shell Mode">
+          <button type="button" class="tcl-mode-btn active" data-mode="tclsh" id="tclModeTclshBtn">tclsh %</button>
+          <button type="button" class="tcl-mode-btn" data-mode="icc2" id="tclModeIcc2Btn">icc2_shell &gt;</button>
+        </div>
+      </div>
+
+      <!-- Quick Reference Snippet Bar -->
+      <div class="tcl-snippet-bar" id="tclSnippetBar">
+        <span class="tcl-snippet-bar-label">Quick Insert:</span>
+        <button type="button" class="tcl-snippet-chip" data-snippet='puts "Hello EducateVLSI!"'>puts</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='set slack [expr {2.5 - 1.8 - 0.25}]'>expr</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='set layers [list M1 M2 M3 M4]; llength $layers'>list</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='foreach n [get_nets *clk*] { puts $n }'>foreach</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='proc fmax {t} { return [expr {1000.0 / $t}] }; fmax 2.5'>proc</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='sizeof_collection [get_cells *]'>get_cells</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='report_timing -delay_type max -max_paths 3'>report_timing</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='report_area'>report_area</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='create_clock -period 2.0 -name core_clk [get_ports clk]'>create_clock</button>
+        <button type="button" class="tcl-snippet-chip" data-snippet='help'>help</button>
+      </div>
+
+      <!-- Main Practice Layout -->
+      <div class="tcl-practice-layout">
+        <!-- Left Column: Guided Practice Challenges -->
+        <aside class="tcl-challenges-panel">
+          <div class="tcl-panel-header">
+            <div>
+              <h3>Practice Challenges</h3>
+              <small>Validate your skills against real checks</small>
+            </div>
+            <span class="badge badge-emerald" id="tclChallengesBadge">0/8</span>
+          </div>
+          <div class="tcl-challenge-list" id="tclChallengeList">
+            <!-- Rendered by app.js -->
+          </div>
+          <div class="tcl-challenge-detail" id="tclChallengeDetail">
+            <!-- Active challenge detail rendered by app.js -->
+          </div>
+        </aside>
+
+        <!-- Right Column: Terminal Console + Multi-Line Script Editor -->
+        <div class="tcl-workstation-column">
+          <!-- Workspace Tab Controls (helpful on mobile & quick focus) -->
+          <div class="tcl-workspace-tabs" id="tclWorkspaceTabs">
+            <button type="button" class="tcl-ws-tab active" data-view="split">Split View</button>
+            <button type="button" class="tcl-ws-tab" data-view="terminal">Terminal Only</button>
+            <button type="button" class="tcl-ws-tab" data-view="editor">Script Editor</button>
+          </div>
+
+          <div class="tcl-workspace-body view-split" id="tclWorkspaceBody">
+            <!-- Interactive Terminal REPL -->
+            <div class="tcl-terminal-pane">
+              <div class="terminal-header tcl-pane-header">
+                <div class="terminal-dots">
+                  <span class="terminal-dot dot-red"></span>
+                  <span class="terminal-dot dot-yellow"></span>
+                  <span class="terminal-dot dot-green"></span>
+                </div>
+                <span class="terminal-title" id="tclTerminalTitle">tclsh &bull; top_riscv_core</span>
+                <div class="tcl-pane-actions">
+                  <button type="button" class="tcl-mini-btn" id="tclResetSessionBtn" title="Reset variables, procs, and virtual design">Reset</button>
+                  <button type="button" class="tcl-mini-btn" id="tclClearOutputBtn" title="Clear terminal screen">Clear</button>
+                </div>
+              </div>
+              <div class="tcl-output-area" id="tclTerminalOutput" role="log" aria-live="polite">
+                <!-- Terminal history rendered by app.js -->
+              </div>
+              <form class="tcl-input-bar" id="tclReplForm" autocomplete="off">
+                <span class="tcl-prompt-symbol" id="tclPromptSymbol">tclsh%</span>
+                <input
+                  type="text"
+                  id="tclReplInput"
+                  class="tcl-repl-input"
+                  placeholder="Type a TCL command (e.g. set x 10; expr {$x * 2} or help)..."
+                  spellcheck="false"
+                  autocapitalize="off"
+                >
+                <button type="submit" class="tcl-run-inline-btn" id="tclReplRunBtn">Run ↵</button>
+              </form>
+            </div>
+
+            <!-- Multi-Line Script Editor -->
+            <div class="tcl-editor-pane">
+              <div class="terminal-header tcl-pane-header">
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                  <span class="terminal-title">script_practice.tcl</span>
+                </div>
+                <div class="tcl-pane-actions">
+                  <select id="tclSavedScriptsSelect" class="tcl-saved-select" aria-label="Load saved script">
+                    <option value="">Load saved...</option>
+                  </select>
+                  <button type="button" class="tcl-mini-btn" id="tclSaveScriptBtn" title="Save script to your account">Save</button>
+                  <button type="button" class="tcl-mini-btn" id="tclDownloadScriptBtn" title="Download as .tcl file">.tcl ↓</button>
+                  <button type="button" class="tcl-mini-btn" id="tclClearEditorBtn" title="Clear editor">Clear</button>
+                </div>
+              </div>
+              <div class="tcl-editor-wrap">
+                <div class="tcl-line-numbers" id="tclLineNumbers" aria-hidden="true">1</div>
+                <textarea
+                  id="tclScriptEditor"
+                  class="tcl-script-editor"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  placeholder="# Write multi-line TCL or ICC2 commands here...&#10;# Press Ctrl+Enter to run!"
+                ></textarea>
+              </div>
+              <div class="tcl-editor-footer">
+                <span class="tcl-editor-hint">Tip: Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to execute script &bull; <kbd>↑</kbd>/<kbd>↓</kbd> for terminal history</span>
+                <button type="button" class="btn-primary tcl-exec-btn" id="tclRunEditorBtn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <span>Run Script</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
        NEW MODULE 4: Stage Gate Tapeout Checklists
        ========================================================================= -->
   <section class="section-spacer" id="checklists">
@@ -2477,6 +2644,7 @@
             <li><a href="#calculators">12 Live PD Calculators</a></li>
             <li><a href="#debug">EDA Debug Center &amp; Triage</a></li>
             <li><a href="#tcl-generator">Production TCL Generator</a></li>
+            <li><a href="#tcl-practice">TCL Terminal Practice Lab</a></li>
             <li><a href="#checklists">Stage Gate Signoff Checklists</a></li>
           </ul>
         </div>
@@ -2517,6 +2685,161 @@
       </div>
     </div>
   </footer>
+
+  <!-- User Authentication Modal (Sign In / Create Account) -->
+  <div class="auth-modal-backdrop" id="authModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="auth-modal-dialog">
+      <div class="auth-modal-header">
+        <div>
+          <span class="badge badge-cyan" style="margin-bottom:0.3rem; display:inline-block;">EDUCATEVLSI ACCOUNT</span>
+          <h2 id="authModalTitle" class="auth-modal-title">Sign In to Your Workstation</h2>
+          <p class="auth-modal-subtitle">Save lessons, flashcards, checklists, and TCL scripts per profile.</p>
+        </div>
+        <button type="button" class="btn-icon" id="closeAuthModalBtn" aria-label="Close login modal">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab-btn active" id="authTabLogin" data-authtab="login" role="tab" aria-selected="true">Sign In</button>
+        <button type="button" class="auth-tab-btn" id="authTabRegister" data-authtab="register" role="tab" aria-selected="false">Create Account</button>
+      </div>
+
+      <div class="auth-alert" id="authErrorAlert" role="alert" hidden></div>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="auth-form" autocomplete="on">
+        <div class="auth-field">
+          <label for="loginEmail">Email Address</label>
+          <input type="email" id="loginEmail" class="auth-input" placeholder="engineer@example.com" required autocomplete="email">
+        </div>
+        <div class="auth-field">
+          <label for="loginPassword">Password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="loginPassword" class="auth-input" placeholder="Enter your password" required autocomplete="current-password">
+            <button type="button" class="auth-eye-btn" data-toggle-pw="loginPassword" aria-label="Toggle password visibility">Show</button>
+          </div>
+        </div>
+        <div class="auth-options-row">
+          <label class="auth-checkbox-label">
+            <input type="checkbox" id="loginRemember" checked>
+            <span>Keep me signed in on this device</span>
+          </label>
+        </div>
+        <button type="submit" class="btn-primary auth-submit-btn">Sign In</button>
+        <div class="auth-divider"><span>or test immediately</span></div>
+        <button type="button" class="btn-secondary auth-demo-btn" id="authDemoLoginBtn">
+          <span>Try Demo Account (demo@educatevlsi.com)</span>
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" class="auth-form" hidden autocomplete="on">
+        <div class="auth-field">
+          <label for="regName">Full Name</label>
+          <input type="text" id="regName" class="auth-input" placeholder="e.g. Aarav Mehta" required minlength="2" autocomplete="name">
+        </div>
+        <div class="auth-field">
+          <label for="regEmail">Email Address</label>
+          <input type="email" id="regEmail" class="auth-input" placeholder="engineer@example.com" required autocomplete="email">
+        </div>
+        <div class="auth-field">
+          <label for="regRole">Engineering Focus</label>
+          <select id="regRole" class="auth-input">
+            <option value="Physical Design Engineer">Physical Design Engineer</option>
+            <option value="VLSI Student">VLSI Student / Fresher</option>
+            <option value="RTL / Synthesis Engineer">RTL / Synthesis Engineer</option>
+            <option value="STA & Signoff Engineer">STA &amp; Signoff Engineer</option>
+            <option value="Semiconductor Enthusiast">Semiconductor Enthusiast</option>
+          </select>
+        </div>
+        <div class="auth-field">
+          <label for="regPassword">Password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="regPassword" class="auth-input" placeholder="Minimum 6 characters" required minlength="6" autocomplete="new-password">
+            <button type="button" class="auth-eye-btn" data-toggle-pw="regPassword" aria-label="Toggle password visibility">Show</button>
+          </div>
+        </div>
+        <div class="auth-field">
+          <label for="regPasswordConfirm">Confirm Password</label>
+          <input type="password" id="regPasswordConfirm" class="auth-input" placeholder="Re-enter your password" required minlength="6" autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn-primary auth-submit-btn">Create Free Account</button>
+      </form>
+
+      <div class="auth-storage-note">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Local Browser Account: passwords are salted &amp; SHA-256 hashed locally; your progress stays on this device.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Profile & Account Dashboard Modal -->
+  <div class="auth-modal-backdrop" id="profileModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+    <div class="auth-modal-dialog profile-modal-dialog">
+      <div class="auth-modal-header">
+        <div class="profile-identity">
+          <div class="profile-avatar-lg" id="profileAvatarLg">EV</div>
+          <div>
+            <h2 id="profileModalTitle" class="auth-modal-title">Engineer Profile</h2>
+            <p class="auth-modal-subtitle" id="profileEmailDisplay">engineer@educatevlsi.com</p>
+            <div style="display:flex; gap:0.5rem; margin-top:0.35rem; flex-wrap:wrap;">
+              <span class="badge badge-cyan" id="profileRoleBadge">Physical Design Engineer</span>
+              <span class="badge badge-emerald" id="profileSinceBadge">Member</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn-icon" id="closeProfileModalBtn" aria-label="Close profile modal">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="profile-stats-grid">
+        <div class="profile-stat-card">
+          <span class="profile-stat-val" id="profStatLessons">0/25</span>
+          <span class="profile-stat-lbl">Lessons Studied</span>
+        </div>
+        <div class="profile-stat-card">
+          <span class="profile-stat-val" id="profStatFlashcards">0/74</span>
+          <span class="profile-stat-lbl">Cards Mastered</span>
+        </div>
+        <div class="profile-stat-card">
+          <span class="profile-stat-val" id="profStatTcl">0/8</span>
+          <span class="profile-stat-lbl">TCL Challenges</span>
+        </div>
+        <div class="profile-stat-card">
+          <span class="profile-stat-val" id="profStatChecklists">0</span>
+          <span class="profile-stat-lbl">Signoff Checks</span>
+        </div>
+      </div>
+
+      <form id="profileUpdateForm" class="auth-form">
+        <div class="auth-field">
+          <label for="profEditName">Display Name</label>
+          <input type="text" id="profEditName" class="auth-input" required minlength="2">
+        </div>
+        <div class="auth-field">
+          <label for="profEditRole">Engineering Focus</label>
+          <select id="profEditRole" class="auth-input">
+            <option value="Physical Design Engineer">Physical Design Engineer</option>
+            <option value="VLSI Student">VLSI Student / Fresher</option>
+            <option value="RTL / Synthesis Engineer">RTL / Synthesis Engineer</option>
+            <option value="STA & Signoff Engineer">STA &amp; Signoff Engineer</option>
+            <option value="Semiconductor Enthusiast">Semiconductor Enthusiast</option>
+          </select>
+        </div>
+        <div class="profile-actions-row">
+          <button type="submit" class="btn-primary">Save Profile</button>
+          <button type="button" class="btn-secondary" id="profileExportBtn">Export Progress JSON</button>
+          <button type="button" class="btn-danger-outline" id="profileLogoutBtn">Sign Out</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Lesson Study Notes Modal / Drawer Dialog -->
   <div class="lesson-modal-backdrop" id="lessonModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalLessonTitle">

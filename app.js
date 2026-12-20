@@ -2033,11 +2033,15 @@ const state = {
   learnSearchQuery: '',
   studiedLessonIds: new Set(JSON.parse(localStorage.getItem('educatevlsi_studied_lessons') || '[]')),
   activeStudyCategory: 'all',
-  studySearchQuery: ''
+  studySearchQuery: '',
+  currentUser: null,
+  tclSolvedIds: new Set(JSON.parse(localStorage.getItem('educatevlsi_tcl_solved') || '[]')),
+  tclSavedScripts: JSON.parse(localStorage.getItem('educatevlsi_tcl_scripts') || '[]')
 };
 
 // DOM Ready initialization
 document.addEventListener('DOMContentLoaded', () => {
+  initAuthSystem();
   initTheme();
   initNavigation();
   initLearnAcademy();
@@ -2050,6 +2054,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initCalculators();
   initDebugCenter();
   initTclGenerator();
+  initTclPracticeLab();
   initChecklists();
   initTerminalCopy();
   initKeyboardShortcuts();
@@ -2349,6 +2354,7 @@ function toggleMasteryCurrent() {
   }
 
   localStorage.setItem('educatevlsi_mastered', JSON.stringify([...state.masteredIds]));
+  if (typeof persistActiveUserProgress === 'function') persistActiveUserProgress();
   renderStudioCard();
   updateProgressTracker();
   renderGridView();
@@ -2500,6 +2506,7 @@ window.toggleCardMastery = function(id) {
     showToast(`Card #${id} marked as Mastered! 🎉`);
   }
   localStorage.setItem('educatevlsi_mastered', JSON.stringify([...state.masteredIds]));
+  if (typeof persistActiveUserProgress === 'function') persistActiveUserProgress();
   renderGridView();
   renderStudioCard();
   updateProgressTracker();
@@ -3259,6 +3266,7 @@ function renderChecklistItems() {
 window.toggleChecklistItem = function(id) {
   state.checklistChecked[id] = !state.checklistChecked[id];
   localStorage.setItem('educatevlsi_checklists', JSON.stringify(state.checklistChecked));
+  if (typeof persistActiveUserProgress === 'function') persistActiveUserProgress();
   renderChecklistItems();
 };
 
@@ -3318,7 +3326,9 @@ function initTerminalCopy() {
    ========================================================================== */
 function initKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
+    const activeEl = document.activeElement;
+    const tag = activeEl ? activeEl.tagName : '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (activeEl && activeEl.isContentEditable)) return;
 
     if (e.code === 'Space') {
       e.preventDefault();
@@ -5491,6 +5501,7 @@ window.toggleLessonStudied = function(lessonId) {
     showToast('Lesson completed! Progress saved.');
   }
   localStorage.setItem('educatevlsi_studied_lessons', JSON.stringify([...state.studiedLessonIds]));
+  if (typeof persistActiveUserProgress === 'function') persistActiveUserProgress();
   updateLearnProgress();
   renderLearnModules();
   
@@ -6556,5 +6567,2153 @@ function renderLogicGateSim() {
     </svg>
   `;
 }
+
+/* ==========================================================================
+   User Authentication Manager (Local Browser Accounts with SHA-256 Hashing)
+   ========================================================================== */
+const AUTH_USERS_KEY = 'educatevlsi_users';
+const AUTH_SESSION_KEY = 'educatevlsi_session';
+const DEMO_USER_EMAIL = 'demo@educatevlsi.com';
+const DEMO_USER_PASS = 'vlsi2026';
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getInitials(name) {
+  const parts = String(name || 'EV').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'EV';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function fallbackHashString(input) {
+  let h1 = 0xdeadbeef ^ input.length;
+  let h2 = 0x41c6ce57 ^ input.length;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 'fb_' + (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+
+async function hashPassword(password, salt) {
+  const payload = `${salt}::${password}::EducateVLSI`;
+  try {
+    if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+      const data = new TextEncoder().encode(payload);
+      const digest = await window.crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (err) {
+    // Fallback when SubtleCrypto is unavailable on insecure origins
+  }
+  return fallbackHashString(payload);
+}
+
+function generateSalt() {
+  try {
+    if (window.crypto && window.crypto.getRandomValues) {
+      const bytes = new Uint8Array(12);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (err) { /* ignore */ }
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function loadUsersMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveUsersMap(users) {
+  localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+}
+
+function getUserDataKey(email) {
+  return `educatevlsi_user_data_${String(email || '').trim().toLowerCase()}`;
+}
+
+function captureCurrentProgressSnapshot() {
+  return {
+    masteredIds: [...state.masteredIds],
+    studiedLessonIds: [...state.studiedLessonIds],
+    checklistChecked: { ...state.checklistChecked },
+    tclSolvedIds: [...state.tclSolvedIds],
+    tclSavedScripts: Array.isArray(state.tclSavedScripts) ? [...state.tclSavedScripts] : [],
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function applyProgressSnapshot(snapshot) {
+  const safe = snapshot && typeof snapshot === 'object' ? snapshot : {};
+  state.masteredIds = new Set(Array.isArray(safe.masteredIds) ? safe.masteredIds : []);
+  state.studiedLessonIds = new Set(Array.isArray(safe.studiedLessonIds) ? safe.studiedLessonIds : []);
+  state.checklistChecked = safe.checklistChecked && typeof safe.checklistChecked === 'object' ? { ...safe.checklistChecked } : {};
+  state.tclSolvedIds = new Set(Array.isArray(safe.tclSolvedIds) ? safe.tclSolvedIds : []);
+  state.tclSavedScripts = Array.isArray(safe.tclSavedScripts) ? [...safe.tclSavedScripts] : [];
+
+  localStorage.setItem('educatevlsi_mastered', JSON.stringify([...state.masteredIds]));
+  localStorage.setItem('educatevlsi_studied_lessons', JSON.stringify([...state.studiedLessonIds]));
+  localStorage.setItem('educatevlsi_checklists', JSON.stringify(state.checklistChecked));
+  localStorage.setItem('educatevlsi_tcl_solved', JSON.stringify([...state.tclSolvedIds]));
+  localStorage.setItem('educatevlsi_tcl_scripts', JSON.stringify(state.tclSavedScripts));
+}
+
+function persistActiveUserProgress() {
+  localStorage.setItem('educatevlsi_tcl_solved', JSON.stringify([...state.tclSolvedIds]));
+  localStorage.setItem('educatevlsi_tcl_scripts', JSON.stringify(state.tclSavedScripts));
+  if (state.currentUser && state.currentUser.email) {
+    localStorage.setItem(getUserDataKey(state.currentUser.email), JSON.stringify(captureCurrentProgressSnapshot()));
+  }
+}
+
+function refreshAllProgressViews() {
+  if (typeof updateProgressTracker === 'function') updateProgressTracker();
+  if (typeof renderStudioCard === 'function') renderStudioCard();
+  if (typeof renderGridView === 'function') renderGridView();
+  if (typeof updateLearnProgress === 'function') updateLearnProgress();
+  if (typeof renderLearnModules === 'function') renderLearnModules();
+  if (typeof renderChecklistItems === 'function') renderChecklistItems();
+  if (typeof refreshTclLabUI === 'function') refreshTclLabUI();
+  updateAuthUI();
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY) || sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    const session = JSON.parse(raw);
+    if (!session || !session.email) return null;
+    const users = loadUsersMap();
+    const user = users[session.email.toLowerCase()];
+    return user || null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function saveSession(email, remember) {
+  const payload = JSON.stringify({ email: email.toLowerCase(), signedInAt: new Date().toISOString() });
+  localStorage.removeItem(AUTH_SESSION_KEY);
+  sessionStorage.removeItem(AUTH_SESSION_KEY);
+  if (remember) {
+    localStorage.setItem(AUTH_SESSION_KEY, payload);
+  } else {
+    sessionStorage.setItem(AUTH_SESSION_KEY, payload);
+  }
+}
+
+function clearSession() {
+  localStorage.removeItem(AUTH_SESSION_KEY);
+  sessionStorage.removeItem(AUTH_SESSION_KEY);
+}
+
+async function ensureDemoAccount() {
+  const users = loadUsersMap();
+  if (!users[DEMO_USER_EMAIL]) {
+    const salt = generateSalt();
+    const hash = await hashPassword(DEMO_USER_PASS, salt);
+    users[DEMO_USER_EMAIL] = {
+      name: 'Demo Engineer',
+      email: DEMO_USER_EMAIL,
+      role: 'Physical Design Engineer',
+      salt,
+      passwordHash: hash,
+      createdAt: new Date().toISOString()
+    };
+    saveUsersMap(users);
+  }
+}
+
+function initAuthSystem() {
+  const activeUser = loadSession();
+  if (activeUser) {
+    state.currentUser = activeUser;
+    try {
+      const savedData = JSON.parse(localStorage.getItem(getUserDataKey(activeUser.email)) || 'null');
+      if (savedData) applyProgressSnapshot(savedData);
+    } catch (err) { /* keep current */ }
+  }
+
+  ensureDemoAccount();
+  updateAuthUI();
+
+  // Trigger buttons
+  const navAuthBtn = document.getElementById('navAuthBtn');
+  const ribbonTrigger = document.getElementById('ribbonAuthTrigger');
+  const closeAuthBtn = document.getElementById('closeAuthModalBtn');
+  const closeProfileBtn = document.getElementById('closeProfileModalBtn');
+  const authBackdrop = document.getElementById('authModalBackdrop');
+  const profileBackdrop = document.getElementById('profileModalBackdrop');
+
+  if (navAuthBtn) {
+    navAuthBtn.addEventListener('click', () => {
+      if (state.currentUser) openProfileModal();
+      else openAuthModal('login');
+    });
+  }
+  if (ribbonTrigger) {
+    ribbonTrigger.addEventListener('click', () => {
+      if (state.currentUser) openProfileModal();
+      else openAuthModal('login');
+    });
+  }
+  if (closeAuthBtn) closeAuthBtn.addEventListener('click', closeAuthModal);
+  if (closeProfileBtn) closeProfileBtn.addEventListener('click', closeProfileModal);
+
+  if (authBackdrop) {
+    authBackdrop.addEventListener('click', (e) => {
+      if (e.target === authBackdrop) closeAuthModal();
+    });
+  }
+  if (profileBackdrop) {
+    profileBackdrop.addEventListener('click', (e) => {
+      if (e.target === profileBackdrop) closeProfileModal();
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAuthModal();
+      closeProfileModal();
+    }
+  });
+
+  // Tabs inside Auth Modal
+  document.querySelectorAll('.auth-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authtab));
+  });
+
+  // Password visibility toggles
+  document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.togglePw);
+      if (!input) return;
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      btn.textContent = isHidden ? 'Hide' : 'Show';
+    });
+  });
+
+  // Login Form
+  const loginForm = document.getElementById('loginForm');
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAuthError();
+      const email = (document.getElementById('loginEmail')?.value || '').trim().toLowerCase();
+      const password = document.getElementById('loginPassword')?.value || '';
+      const remember = !!document.getElementById('loginRemember')?.checked;
+
+      if (!email || !password) {
+        showAuthError('Please enter both your email address and password.');
+        return;
+      }
+
+      const users = loadUsersMap();
+      const user = users[email];
+      if (!user) {
+        showAuthError('No account found with this email. Switch to "Create Account" to register.');
+        return;
+      }
+
+      const computedHash = await hashPassword(password, user.salt);
+      if (computedHash !== user.passwordHash) {
+        showAuthError('Incorrect password. Please try again.');
+        return;
+      }
+
+      completeSignIn(user, remember);
+      loginForm.reset();
+      const rememberBox = document.getElementById('loginRemember');
+      if (rememberBox) rememberBox.checked = true;
+    });
+  }
+
+  // Demo Account quick login
+  const demoBtn = document.getElementById('authDemoLoginBtn');
+  if (demoBtn) {
+    demoBtn.addEventListener('click', async () => {
+      hideAuthError();
+      await ensureDemoAccount();
+      const users = loadUsersMap();
+      const demoUser = users[DEMO_USER_EMAIL];
+      if (demoUser) completeSignIn(demoUser, true);
+    });
+  }
+
+  // Register Form
+  const regForm = document.getElementById('registerForm');
+  if (regForm) {
+    regForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAuthError();
+      const name = (document.getElementById('regName')?.value || '').trim();
+      const email = (document.getElementById('regEmail')?.value || '').trim().toLowerCase();
+      const role = document.getElementById('regRole')?.value || 'Physical Design Engineer';
+      const password = document.getElementById('regPassword')?.value || '';
+      const confirm = document.getElementById('regPasswordConfirm')?.value || '';
+
+      if (name.length < 2) {
+        showAuthError('Please enter your full name (at least 2 characters).');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showAuthError('Please enter a valid email address.');
+        return;
+      }
+      if (password.length < 6) {
+        showAuthError('Password must be at least 6 characters long.');
+        return;
+      }
+      if (password !== confirm) {
+        showAuthError('Passwords do not match.');
+        return;
+      }
+
+      const users = loadUsersMap();
+      if (users[email]) {
+        showAuthError('An account with this email already exists. Please sign in instead.');
+        return;
+      }
+
+      const salt = generateSalt();
+      const passwordHash = await hashPassword(password, salt);
+      const newUser = {
+        name,
+        email,
+        role,
+        salt,
+        passwordHash,
+        createdAt: new Date().toISOString()
+      };
+      users[email] = newUser;
+      saveUsersMap(users);
+
+      // Carry forward existing guest progress into the brand-new account
+      localStorage.setItem(getUserDataKey(email), JSON.stringify(captureCurrentProgressSnapshot()));
+
+      completeSignIn(newUser, true);
+      regForm.reset();
+      showToast(`Account created! Welcome, ${name} 🎉`);
+    });
+  }
+
+  // Profile Update Form
+  const profForm = document.getElementById('profileUpdateForm');
+  if (profForm) {
+    profForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.currentUser) return;
+      const newName = (document.getElementById('profEditName')?.value || '').trim();
+      const newRole = document.getElementById('profEditRole')?.value || state.currentUser.role;
+      if (newName.length < 2) {
+        showToast('Display name must be at least 2 characters.');
+        return;
+      }
+      const users = loadUsersMap();
+      const key = state.currentUser.email.toLowerCase();
+      if (users[key]) {
+        users[key].name = newName;
+        users[key].role = newRole;
+        saveUsersMap(users);
+        state.currentUser = users[key];
+      }
+      updateAuthUI();
+      populateProfileModal();
+      showToast('Profile updated successfully.');
+    });
+  }
+
+  // Export Progress JSON
+  const exportBtn = document.getElementById('profileExportBtn');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      if (!state.currentUser) return;
+      const payload = {
+        account: {
+          name: state.currentUser.name,
+          email: state.currentUser.email,
+          role: state.currentUser.role,
+          createdAt: state.currentUser.createdAt
+        },
+        progress: captureCurrentProgressSnapshot()
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `educatevlsi-progress-${state.currentUser.email.split('@')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Progress exported as JSON.');
+    });
+  }
+
+  // Logout
+  const logoutBtn = document.getElementById('profileLogoutBtn');
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', () => {
+      if (state.currentUser) persistActiveUserProgress();
+      clearSession();
+      state.currentUser = null;
+      closeProfileModal();
+      updateAuthUI();
+      showToast('Signed out. You are now in Guest Mode.');
+    });
+  }
+}
+
+function completeSignIn(user, remember) {
+  state.currentUser = user;
+  saveSession(user.email, remember);
+
+  // Restore saved per-user progress if present; otherwise seed with current snapshot
+  try {
+    const rawSaved = localStorage.getItem(getUserDataKey(user.email));
+    if (rawSaved) {
+      applyProgressSnapshot(JSON.parse(rawSaved));
+    } else {
+      localStorage.setItem(getUserDataKey(user.email), JSON.stringify(captureCurrentProgressSnapshot()));
+    }
+  } catch (err) {
+    localStorage.setItem(getUserDataKey(user.email), JSON.stringify(captureCurrentProgressSnapshot()));
+  }
+
+  closeAuthModal();
+  refreshAllProgressViews();
+  showToast(`Welcome back, ${user.name}!`);
+}
+
+function openAuthModal(tab = 'login') {
+  const backdrop = document.getElementById('authModalBackdrop');
+  if (!backdrop) return;
+  hideAuthError();
+  switchAuthTab(tab);
+  backdrop.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => {
+    const focusEl = document.getElementById(tab === 'login' ? 'loginEmail' : 'regName');
+    if (focusEl) focusEl.focus();
+  }, 80);
+}
+
+function closeAuthModal() {
+  const backdrop = document.getElementById('authModalBackdrop');
+  if (!backdrop) return;
+  backdrop.classList.remove('open');
+  if (!document.getElementById('profileModalBackdrop')?.classList.contains('open')) {
+    document.body.style.overflow = '';
+  }
+}
+
+function switchAuthTab(tab) {
+  hideAuthError();
+  const isLogin = tab === 'login';
+  document.getElementById('authTabLogin')?.classList.toggle('active', isLogin);
+  document.getElementById('authTabLogin')?.setAttribute('aria-selected', String(isLogin));
+  document.getElementById('authTabRegister')?.classList.toggle('active', !isLogin);
+  document.getElementById('authTabRegister')?.setAttribute('aria-selected', String(!isLogin));
+
+  const loginForm = document.getElementById('loginForm');
+  const regForm = document.getElementById('registerForm');
+  if (loginForm) loginForm.hidden = !isLogin;
+  if (regForm) regForm.hidden = isLogin;
+
+  const title = document.getElementById('authModalTitle');
+  if (title) title.textContent = isLogin ? 'Sign In to Your Workstation' : 'Create Your EducateVLSI Account';
+}
+
+function showAuthError(msg) {
+  const alertEl = document.getElementById('authErrorAlert');
+  if (!alertEl) return;
+  alertEl.textContent = msg;
+  alertEl.hidden = false;
+}
+
+function hideAuthError() {
+  const alertEl = document.getElementById('authErrorAlert');
+  if (!alertEl) return;
+  alertEl.hidden = true;
+  alertEl.textContent = '';
+}
+
+function openProfileModal() {
+  if (!state.currentUser) {
+    openAuthModal('login');
+    return;
+  }
+  populateProfileModal();
+  const backdrop = document.getElementById('profileModalBackdrop');
+  if (!backdrop) return;
+  backdrop.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeProfileModal() {
+  const backdrop = document.getElementById('profileModalBackdrop');
+  if (!backdrop) return;
+  backdrop.classList.remove('open');
+  if (!document.getElementById('authModalBackdrop')?.classList.contains('open')) {
+    document.body.style.overflow = '';
+  }
+}
+
+function populateProfileModal() {
+  const user = state.currentUser;
+  if (!user) return;
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setText('profileAvatarLg', getInitials(user.name));
+  setText('profileModalTitle', user.name);
+  setText('profileEmailDisplay', user.email);
+  setText('profileRoleBadge', user.role || 'VLSI Engineer');
+  const joined = user.createdAt ? new Date(user.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '2026';
+  setText('profileSinceBadge', `Joined ${joined}`);
+
+  const totalLessons = typeof LEARN_LESSONS !== 'undefined' ? LEARN_LESSONS.length : 25;
+  const totalCards = state.allCards ? state.allCards.length : 74;
+  const totalChecks = Object.values(state.checklistChecked || {}).filter(Boolean).length;
+  const totalTcl = typeof TCL_CHALLENGES !== 'undefined' ? TCL_CHALLENGES.length : 8;
+
+  setText('profStatLessons', `${state.studiedLessonIds.size}/${totalLessons}`);
+  setText('profStatFlashcards', `${state.masteredIds.size}/${totalCards}`);
+  setText('profStatTcl', `${state.tclSolvedIds.size}/${totalTcl}`);
+  setText('profStatChecklists', String(totalChecks));
+
+  const nameInput = document.getElementById('profEditName');
+  const roleSelect = document.getElementById('profEditRole');
+  if (nameInput) nameInput.value = user.name;
+  if (roleSelect) roleSelect.value = user.role || 'Physical Design Engineer';
+}
+
+function updateAuthUI() {
+  const navAuthBtn = document.getElementById('navAuthBtn');
+  const ribbonStatus = document.getElementById('ribbonUserStatus');
+
+  if (state.currentUser) {
+    const firstName = state.currentUser.name.split(/\s+/)[0];
+    const initials = getInitials(state.currentUser.name);
+    if (navAuthBtn) {
+      navAuthBtn.classList.add('logged-in');
+      navAuthBtn.title = `${state.currentUser.name} (${state.currentUser.email})`;
+      navAuthBtn.innerHTML = `<span class="nav-user-avatar">${escapeHtml(initials)}</span><span id="navAuthLabel">${escapeHtml(firstName)}</span>`;
+    }
+    if (ribbonStatus) {
+      ribbonStatus.innerHTML = `<span>Signed in: <button type="button" class="ribbon-auth-link" id="ribbonAuthTrigger">${escapeHtml(state.currentUser.name)}</button></span>`;
+      document.getElementById('ribbonAuthTrigger')?.addEventListener('click', openProfileModal);
+    }
+  } else {
+    if (navAuthBtn) {
+      navAuthBtn.classList.remove('logged-in');
+      navAuthBtn.title = 'Sign in or create an account';
+      navAuthBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span id="navAuthLabel">Sign In</span>`;
+    }
+    if (ribbonStatus) {
+      ribbonStatus.innerHTML = `<span>Account: <button type="button" class="ribbon-auth-link" id="ribbonAuthTrigger">Guest Mode (Sign In)</button></span>`;
+      document.getElementById('ribbonAuthTrigger')?.addEventListener('click', () => openAuthModal('login'));
+    }
+  }
+}
+
+/* ==========================================================================
+   Interactive TCL Terminal Practice Lab & Safe Client-Side TCL Interpreter
+   ========================================================================== */
+const MOCK_EDA_DESIGN_TEMPLATE = {
+  name: 'top_riscv_core',
+  clockName: 'core_clk',
+  clockPeriod: 2.5,
+  inputDelay: 0.4,
+  outputDelay: 0.35,
+  cells: [
+    { full_name: 'U_ALU_0', ref_name: 'ALU32_X4', area: 48.6, slack: -0.18, vt_type: 'LVT', is_macro: false, is_sequential: false },
+    { full_name: 'U_ALU_1', ref_name: 'ADD_X2', area: 14.2, slack: 0.12, vt_type: 'SVT', is_macro: false, is_sequential: false },
+    { full_name: 'U_REG_0', ref_name: 'DFF_X2', area: 9.8, slack: -0.09, vt_type: 'LVT', is_macro: false, is_sequential: true },
+    { full_name: 'U_REG_1', ref_name: 'DFF_X1', area: 7.4, slack: 0.34, vt_type: 'SVT', is_macro: false, is_sequential: true },
+    { full_name: 'U_FF_DATA_0', ref_name: 'SDFF_X2', area: 11.2, slack: 0.05, vt_type: 'SVT', is_macro: false, is_sequential: true },
+    { full_name: 'U_FF_DATA_1', ref_name: 'SDFF_X1', area: 8.6, slack: -0.24, vt_type: 'ULVT', is_macro: false, is_sequential: true },
+    { full_name: 'U_CLK_BUF_0', ref_name: 'CLKBUF_X8', area: 6.4, slack: 0.62, vt_type: 'SVT', is_macro: false, is_sequential: false },
+    { full_name: 'U_CLK_BUF_1', ref_name: 'CLKBUF_X12', area: 8.1, slack: 0.58, vt_type: 'SVT', is_macro: false, is_sequential: false },
+    { full_name: 'U_MUX_4', ref_name: 'MUX4_X2', area: 12.5, slack: 0.19, vt_type: 'HVT', is_macro: false, is_sequential: false },
+    { full_name: 'U_INV_2', ref_name: 'INV_X4', area: 2.3, slack: 0.44, vt_type: 'SVT', is_macro: false, is_sequential: false },
+    { full_name: 'U_MEM_CTRL', ref_name: 'CTRL_FSM_X2', area: 22.8, slack: 0.07, vt_type: 'SVT', is_macro: false, is_sequential: false },
+    { full_name: 'U_MACRO_SRAM_0', ref_name: 'SRAM_128x64', area: 1420.0, slack: -0.04, vt_type: 'MACRO', is_macro: true, is_sequential: true },
+    { full_name: 'U_MACRO_SRAM_1', ref_name: 'SRAM_128x64', area: 1420.0, slack: 0.28, vt_type: 'MACRO', is_macro: true, is_sequential: true }
+  ],
+  nets: ['clk', 'core_clk_buf', 'rst_n', 'data_bus_0', 'data_bus_1', 'alu_out', 'carry_flag', 'mem_addr_0', 'mem_rdata', 'net_crit_0', 'net_crit_1'],
+  ports: ['clk', 'rst_n', 'din[0]', 'din[1]', 'dout[0]', 'dout[1]', 'irq_in', 'vdd', 'vss']
+};
+
+const TCL_CHALLENGES = [
+  {
+    id: 'ch-hello',
+    title: 'Hello Silicon',
+    difficulty: 'Easy',
+    desc: 'Create a variable named `block` set to `top_riscv_core` and print a message containing `top_riscv_core` using `puts`.',
+    starter: 'set block "top_riscv_core"\nputs "Designing $block"',
+    hint: 'Use: set block "top_riscv_core" followed by puts "Hello $block"',
+    check(ctx) {
+      const hasVar = ctx.env.globals.block === 'top_riscv_core';
+      const printed = ctx.lastRunOutput.some(l => l.includes('top_riscv_core'));
+      return hasVar && printed
+        ? { pass: true, msg: 'Passed! Variable `block` is set and printed.' }
+        : { pass: false, msg: 'Set variable `block` to "top_riscv_core" and print it with `puts`.' };
+    }
+  },
+  {
+    id: 'ch-slack',
+    title: 'Setup Slack Math',
+    difficulty: 'Easy',
+    desc: 'Compute setup slack with Tclk=2.5, Tdata=2.1, Tsetup=0.15, Tskew=0.1 using `expr`, and store the result in variable `slack`. Formula: Tclk + Tskew - Tdata - Tsetup',
+    starter: 'set Tclk 2.5\nset Tdata 2.1\nset Tsetup 0.15\nset Tskew 0.1\n# Calculate slack using expr:\nset slack [expr {0}]\nputs "Setup Slack = $slack ns"',
+    hint: 'set slack [expr {$Tclk + $Tskew - $Tdata - $Tsetup}] -> 0.35',
+    check(ctx) {
+      const val = parseFloat(ctx.env.globals.slack);
+      return !Number.isNaN(val) && Math.abs(val - 0.35) < 0.001
+        ? { pass: true, msg: 'Passed! Setup slack correctly evaluated to 0.35 ns.' }
+        : { pass: false, msg: 'Expected variable `slack` to equal 0.35 (Tclk + Tskew - Tdata - Tsetup).' };
+    }
+  },
+  {
+    id: 'ch-list',
+    title: 'Metal Layer List',
+    difficulty: 'Easy',
+    desc: 'Create a TCL list `layers` containing at least 5 metal layers (e.g. M1 M2 M3 M4 M5) and store its length in `num_layers` using `llength`.',
+    starter: 'set layers [list M1 M2 M3 M4 M5]\nset num_layers 0\nputs "Total layers: $num_layers"',
+    hint: 'Use: set num_layers [llength $layers]',
+    check(ctx) {
+      const len = parseInt(ctx.env.globals.num_layers, 10);
+      const listLen = tclSplitList(ctx.env.globals.layers || '').length;
+      return listLen >= 5 && len === listLen
+        ? { pass: true, msg: `Passed! List has ${len} layers.` }
+        : { pass: false, msg: 'Create `layers` with 5+ items and set `num_layers` to `[llength $layers]`.' };
+    }
+  },
+  {
+    id: 'ch-filter',
+    title: 'Filter Clock Nets',
+    difficulty: 'Medium',
+    desc: 'Use `get_nets` and `lsearch -all -inline -glob` (or `regexp`) to find all nets matching `*clk*` and store them in `clk_nets`.',
+    starter: 'set all_nets [get_nets *]\nset clk_nets [list]\nputs "Clock nets: $clk_nets"',
+    hint: 'set clk_nets [lsearch -all -inline -glob $all_nets *clk*]',
+    check(ctx) {
+      const items = tclSplitList(ctx.env.globals.clk_nets || '');
+      const pass = items.includes('clk') && items.includes('core_clk_buf') && items.length === 2;
+      return pass
+        ? { pass: true, msg: 'Passed! Found clk and core_clk_buf.' }
+        : { pass: false, msg: 'Store exactly the matching `*clk*` nets (`clk core_clk_buf`) in `clk_nets`.' };
+    }
+  },
+  {
+    id: 'ch-proc',
+    title: 'Write proc calc_fmax',
+    difficulty: 'Medium',
+    desc: 'Define a TCL procedure `proc calc_fmax {period_ns}` that returns the clock frequency in MHz (`1000.0 / $period_ns`).',
+    starter: 'proc calc_fmax {period_ns} {\n  # return frequency in MHz\n  return 0\n}\nputs "2.5ns -> [calc_fmax 2.5] MHz"',
+    hint: 'Inside the proc: return [expr {1000.0 / $period_ns}]',
+    check(ctx) {
+      if (!ctx.env.procs.calc_fmax) {
+        return { pass: false, msg: 'Procedure `calc_fmax` is not defined yet.' };
+      }
+      try {
+        const res = parseFloat(ctx.execSilent('calc_fmax 2.5'));
+        const res2 = parseFloat(ctx.execSilent('calc_fmax 4.0'));
+        if (Math.abs(res - 400) < 0.01 && Math.abs(res2 - 250) < 0.01) {
+          return { pass: true, msg: 'Passed! calc_fmax(2.5)=400 MHz and calc_fmax(4.0)=250 MHz.' };
+        }
+      } catch (err) { /* fail below */ }
+      return { pass: false, msg: 'Expected calc_fmax(2.5) = 400 and calc_fmax(4.0) = 250.' };
+    }
+  },
+  {
+    id: 'ch-loop',
+    title: 'Loop & Sum Delay',
+    difficulty: 'Medium',
+    desc: 'Given a list of stage delays `{0.35 0.42 0.28 0.55}`, use `foreach` to compute their total delay and store it in `total_delay`.',
+    starter: 'set stage_delays {0.35 0.42 0.28 0.55}\nset total_delay 0.0\n# Add a foreach loop here\nputs "Total delay = $total_delay ns"',
+    hint: 'foreach d $stage_delays { set total_delay [expr {$total_delay + $d}] }',
+    check(ctx) {
+      const val = parseFloat(ctx.env.globals.total_delay);
+      return !Number.isNaN(val) && Math.abs(val - 1.6) < 0.001
+        ? { pass: true, msg: 'Passed! Total datapath delay is 1.60 ns.' }
+        : { pass: false, msg: 'Expected `total_delay` to equal 1.6.' };
+    }
+  },
+  {
+    id: 'ch-eda-cells',
+    title: 'Count Design Cells',
+    difficulty: 'Medium',
+    desc: 'Query all SRAM macros in `top_riscv_core` using `get_cells *MACRO*` and store the count in `macro_count` using `sizeof_collection`.',
+    starter: 'set macros [get_cells *MACRO*]\nset macro_count 0\nputs "Found $macro_count macros"',
+    hint: 'set macro_count [sizeof_collection $macros]',
+    check(ctx) {
+      const count = parseInt(ctx.env.globals.macro_count, 10);
+      return count === 2
+        ? { pass: true, msg: 'Passed! Found 2 SRAM macro cells.' }
+        : { pass: false, msg: 'Expected `macro_count` to be 2 using `get_cells *MACRO*` and `sizeof_collection`.' };
+    }
+  },
+  {
+    id: 'ch-triage',
+    title: 'Violating Cell Triage',
+    difficulty: 'Hard',
+    desc: 'Loop through all cells with `foreach_in_collection`, check `[get_attribute $c slack] < 0`, and increment `viol_count`. Also print each violating cell!',
+    starter: 'set viol_count 0\nforeach_in_collection c [get_cells *] {\n  set slk [get_attribute $c slack]\n  if {$slk < 0} {\n    # print cell name and increment viol_count\n  }\n}\nputs "Total violating cells: $viol_count"',
+    hint: 'Inside if: puts "$c -> $slk ns"; incr viol_count',
+    check(ctx) {
+      const count = parseInt(ctx.env.globals.viol_count, 10);
+      const expected = ctx.env.design.cells.filter(c => c.slack < 0).length;
+      return count === expected
+        ? { pass: true, msg: `Passed! Identified all ${expected} violating cells at ${ctx.env.design.clockPeriod.toFixed(2)} ns.` }
+        : { pass: false, msg: `Expected viol_count = ${expected} (cells with slack < 0).` };
+    }
+  }
+];
+
+function tclGlobToRegex(pattern) {
+  const escaped = String(pattern || '*').replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.');
+  return new RegExp(`^${escaped}$`, 'i');
+}
+
+function tclSplitList(str) {
+  const s = String(str == null ? '' : str);
+  const items = [];
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length) break;
+    if (s[i] === '{') {
+      let depth = 1;
+      i++;
+      const start = i;
+      while (i < s.length && depth > 0) {
+        if (s[i] === '\\' && i + 1 < s.length) { i += 2; continue; }
+        if (s[i] === '{') depth++;
+        else if (s[i] === '}') depth--;
+        if (depth > 0) i++;
+      }
+      items.push(s.slice(start, i));
+      i++;
+    } else if (s[i] === '"') {
+      i++;
+      let buf = '';
+      while (i < s.length && s[i] !== '"') {
+        if (s[i] === '\\' && i + 1 < s.length) {
+          i++;
+          buf += s[i] === 'n' ? '\n' : s[i] === 't' ? '\t' : s[i];
+        } else {
+          buf += s[i];
+        }
+        i++;
+      }
+      i++;
+      items.push(buf);
+    } else {
+      let buf = '';
+      while (i < s.length && !/\s/.test(s[i])) {
+        if (s[i] === '\\' && i + 1 < s.length) {
+          i++;
+          buf += s[i];
+        } else {
+          buf += s[i];
+        }
+        i++;
+      }
+      items.push(buf);
+    }
+  }
+  return items;
+}
+
+function tclFormatList(arr) {
+  return arr.map(v => {
+    const s = String(v == null ? '' : v);
+    if (s === '') return '{}';
+    if (/[\s{}"\\$;[\]]/.test(s)) return `{${s}}`;
+    return s;
+  }).join(' ');
+}
+
+function tclFormatFloat(val) {
+  if (typeof val === 'boolean') return val ? '1' : '0';
+  if (Number.isInteger(val)) return String(val);
+  if (!Number.isFinite(val)) throw new Error('Arithmetic result is not finite');
+  return String(Number(val.toPrecision(12)));
+}
+
+// Safe recursive-descent expression evaluator for TCL `expr` (NO eval / Function)
+function evaluateTclExpr(exprStr, interp) {
+  const substituted = interp.substituteString(String(exprStr).trim(), false);
+  const tokens = [];
+  let i = 0;
+  while (i < substituted.length) {
+    const ch = substituted[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i++;
+      let s = '';
+      while (i < substituted.length && substituted[i] !== quote) {
+        if (substituted[i] === '\\' && i + 1 < substituted.length) {
+          i++;
+          s += substituted[i];
+        } else {
+          s += substituted[i];
+        }
+        i++;
+      }
+      i++;
+      tokens.push({ type: 'str', val: s });
+      continue;
+    }
+    if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(substituted[i + 1] || ''))) {
+      let num = '';
+      while (i < substituted.length && /[0-9.eE]/.test(substituted[i])) {
+        if ((substituted[i] === 'e' || substituted[i] === 'E') && (substituted[i + 1] === '+' || substituted[i + 1] === '-')) {
+          num += substituted[i] + substituted[i + 1];
+          i += 2;
+        } else {
+          num += substituted[i++];
+        }
+      }
+      tokens.push({ type: 'num', val: Number(num) });
+      continue;
+    }
+    const two = substituted.slice(i, i + 2);
+    if (['**', '==', '!=', '<=', '>=', '&&', '||'].includes(two)) {
+      tokens.push({ type: 'op', val: two });
+      i += 2;
+      continue;
+    }
+    if ('+-*/%()<>!?:,'.includes(ch)) {
+      tokens.push({ type: 'op', val: ch });
+      i++;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      let id = '';
+      while (i < substituted.length && /[A-Za-z0-9_]/.test(substituted[i])) id += substituted[i++];
+      if (['eq', 'ne'].includes(id)) tokens.push({ type: 'op', val: id });
+      else if (id === 'true') tokens.push({ type: 'num', val: 1 });
+      else if (id === 'false') tokens.push({ type: 'num', val: 0 });
+      else tokens.push({ type: 'id', val: id });
+      continue;
+    }
+    throw new Error(`Unexpected character '${ch}' in expr: ${substituted}`);
+  }
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const consume = () => tokens[pos++];
+
+  const toBool = v => {
+    if (typeof v === 'number') return v !== 0;
+    const s = String(v).toLowerCase();
+    if (s === '' || s === '0' || s === 'false' || s === 'no') return false;
+    return true;
+  };
+  const toNum = v => {
+    const n = Number(v);
+    if (Number.isNaN(n)) throw new Error(`Expected numeric value, got "${v}"`);
+    return n;
+  };
+
+  function parseTernary() {
+    const cond = parseOr();
+    if (peek()?.type === 'op' && peek().val === '?') {
+      consume();
+      const thenVal = parseTernary();
+      if (peek()?.val !== ':') throw new Error('Missing ":" in ternary expression');
+      consume();
+      const elseVal = parseTernary();
+      return toBool(cond) ? thenVal : elseVal;
+    }
+    return cond;
+  }
+  function parseOr() {
+    let left = parseAnd();
+    while (peek()?.type === 'op' && peek().val === '||') {
+      consume();
+      const right = parseAnd();
+      left = (toBool(left) || toBool(right)) ? 1 : 0;
+    }
+    return left;
+  }
+  function parseAnd() {
+    let left = parseCompare();
+    while (peek()?.type === 'op' && peek().val === '&&') {
+      consume();
+      const right = parseCompare();
+      left = (toBool(left) && toBool(right)) ? 1 : 0;
+    }
+    return left;
+  }
+  function parseCompare() {
+    let left = parseAdd();
+    while (peek()?.type === 'op' && ['==', '!=', '<', '<=', '>', '>=', 'eq', 'ne'].includes(peek().val)) {
+      const op = consume().val;
+      const right = parseAdd();
+      if (op === 'eq') left = String(left) === String(right) ? 1 : 0;
+      else if (op === 'ne') left = String(left) !== String(right) ? 1 : 0;
+      else if (op === '==') left = (left == right || (Number.isFinite(Number(left)) && Number.isFinite(Number(right)) && Number(left) === Number(right))) ? 1 : 0;
+      else if (op === '!=') left = !(left == right || (Number.isFinite(Number(left)) && Number.isFinite(Number(right)) && Number(left) === Number(right))) ? 1 : 0;
+      else {
+        const a = toNum(left), b = toNum(right);
+        if (op === '<') left = a < b ? 1 : 0;
+        else if (op === '<=') left = a <= b ? 1 : 0;
+        else if (op === '>') left = a > b ? 1 : 0;
+        else if (op === '>=') left = a >= b ? 1 : 0;
+      }
+    }
+    return left;
+  }
+  function parseAdd() {
+    let left = parseMul();
+    while (peek()?.type === 'op' && (peek().val === '+' || peek().val === '-')) {
+      const op = consume().val;
+      const right = parseMul();
+      left = op === '+' ? toNum(left) + toNum(right) : toNum(left) - toNum(right);
+    }
+    return left;
+  }
+  function parseMul() {
+    let left = parsePow();
+    while (peek()?.type === 'op' && ['*', '/', '%'].includes(peek().val)) {
+      const op = consume().val;
+      const right = parsePow();
+      const a = toNum(left), b = toNum(right);
+      if ((op === '/' || op === '%') && b === 0) throw new Error('Division by zero');
+      if (op === '*') left = a * b;
+      else if (op === '/') left = a / b;
+      else left = a % b;
+    }
+    return left;
+  }
+  function parsePow() {
+    let base = parseUnary();
+    if (peek()?.type === 'op' && peek().val === '**') {
+      consume();
+      const exp = parsePow();
+      return Math.pow(toNum(base), toNum(exp));
+    }
+    return base;
+  }
+  function parseUnary() {
+    if (peek()?.type === 'op' && peek().val === '-') { consume(); return -toNum(parseUnary()); }
+    if (peek()?.type === 'op' && peek().val === '+') { consume(); return +toNum(parseUnary()); }
+    if (peek()?.type === 'op' && peek().val === '!') { consume(); return toBool(parseUnary()) ? 0 : 1; }
+    return parsePrimary();
+  }
+  function parsePrimary() {
+    const t = peek();
+    if (!t) throw new Error('Unexpected end of expression');
+    if (t.type === 'num' || t.type === 'str') { consume(); return t.val; }
+    if (t.type === 'op' && t.val === '(') {
+      consume();
+      const val = parseTernary();
+      if (peek()?.val !== ')') throw new Error('Missing closing parenthesis ")"');
+      consume();
+      return val;
+    }
+    if (t.type === 'id') {
+      const name = consume().val;
+      if (peek()?.val === '(') {
+        consume();
+        const args = [];
+        if (peek()?.val !== ')') {
+          args.push(toNum(parseTernary()));
+          while (peek()?.val === ',') { consume(); args.push(toNum(parseTernary())); }
+        }
+        if (peek()?.val !== ')') throw new Error(`Missing ")" after function ${name}`);
+        consume();
+        const fnMap = {
+          abs: Math.abs, sqrt: Math.sqrt, round: Math.round, ceil: Math.ceil, floor: Math.floor,
+          int: Math.trunc, double: x => x, log: Math.log, log10: Math.log10, exp: Math.exp,
+          sin: Math.sin, cos: Math.cos, tan: Math.tan, pow: Math.pow, min: Math.min, max: Math.max
+        };
+        if (!fnMap[name]) throw new Error(`Unknown math function "${name}"`);
+        return fnMap[name](...args);
+      }
+      return name;
+    }
+    throw new Error(`Unexpected token "${t.val}" in expression`);
+  }
+
+  if (tokens.length === 0) return '0';
+  const result = parseTernary();
+  if (pos < tokens.length) throw new Error(`Unexpected trailing token "${tokens[pos].val}"`);
+  return typeof result === 'number' ? tclFormatFloat(result) : String(result);
+}
+
+class TclInterpreter {
+  constructor(onPrint) {
+    this.onPrint = onPrint || (() => {});
+    this.reset();
+  }
+
+  reset() {
+    this.env = {
+      globals: {},
+      procs: {},
+      arrays: {},
+      constraints: { inputDelay: 0.4, outputDelay: 0.35 },
+      design: JSON.parse(JSON.stringify(MOCK_EDA_DESIGN_TEMPLATE))
+    };
+    this.frames = [];
+    this.loopSteps = 0;
+    this.callDepth = 0;
+    this.maxLoopSteps = 2500;
+    this.maxCallDepth = 40;
+    this.lastRunOutput = [];
+    this.commandHistory = [];
+  }
+
+  currentScope() {
+    return this.frames.length > 0 ? this.frames[this.frames.length - 1] : this.env.globals;
+  }
+
+  getVar(name) {
+    const arrMatch = /^([A-Za-z_][A-Za-z0-9_]*)\(([^)]+)\)$/.exec(name);
+    if (arrMatch) {
+      const aName = arrMatch[1];
+      const key = this.substituteString(arrMatch[2], false);
+      const arr = this.env.arrays[aName];
+      if (!arr || !(key in arr)) throw new Error(`can't read "${name}": no such element in array`);
+      return arr[key];
+    }
+    const scope = this.currentScope();
+    if (scope && Object.prototype.hasOwnProperty.call(scope, name)) return scope[name];
+    if (this.frames.length > 0 && scope.__globals && scope.__globals.has(name)) {
+      if (Object.prototype.hasOwnProperty.call(this.env.globals, name)) return this.env.globals[name];
+    }
+    throw new Error(`can't read "${name}": no such variable`);
+  }
+
+  setVar(name, val) {
+    const strVal = String(val == null ? '' : val);
+    const arrMatch = /^([A-Za-z_][A-Za-z0-9_]*)\(([^)]+)\)$/.exec(name);
+    if (arrMatch) {
+      const aName = arrMatch[1];
+      const key = this.substituteString(arrMatch[2], false);
+      if (!this.env.arrays[aName]) this.env.arrays[aName] = {};
+      this.env.arrays[aName][key] = strVal;
+      return strVal;
+    }
+    const scope = this.currentScope();
+    if (this.frames.length > 0 && scope.__globals && scope.__globals.has(name)) {
+      this.env.globals[name] = strVal;
+    } else {
+      scope[name] = strVal;
+    }
+    return strVal;
+  }
+
+  hasVar(name) {
+    try { this.getVar(name); return true; } catch { return false; }
+  }
+
+  parseStatements(script) {
+    // Handle backslash-newline continuations
+    const normalized = String(script).replace(/\\\r?\n\s*/g, ' ');
+    const stmts = [];
+    let i = 0;
+    const len = normalized.length;
+
+    while (i < len) {
+      while (i < len && (normalized[i] === ' ' || normalized[i] === '\t' || normalized[i] === '\r' || normalized[i] === '\n' || normalized[i] === ';')) i++;
+      if (i >= len) break;
+      if (normalized[i] === '#') {
+        while (i < len && normalized[i] !== '\n') i++;
+        continue;
+      }
+
+      const words = [];
+      while (i < len) {
+        while (i < len && (normalized[i] === ' ' || normalized[i] === '\t')) i++;
+        if (i >= len || normalized[i] === '\n' || normalized[i] === '\r' || normalized[i] === ';') {
+          if (i < len) i++;
+          break;
+        }
+        const ch = normalized[i];
+        if (ch === '{') {
+          let depth = 1;
+          i++;
+          const start = i;
+          while (i < len && depth > 0) {
+            if (normalized[i] === '\\' && i + 1 < len) { i += 2; continue; }
+            if (normalized[i] === '{') depth++;
+            else if (normalized[i] === '}') depth--;
+            if (depth > 0) i++;
+          }
+          if (depth !== 0) throw new Error('missing close-brace "}"');
+          words.push({ type: 'brace', val: normalized.slice(start, i) });
+          i++;
+        } else if (ch === '"') {
+          i++;
+          let raw = '';
+          let closed = false;
+          while (i < len) {
+            if (normalized[i] === '\\' && i + 1 < len) {
+              raw += normalized[i] + normalized[i + 1];
+              i += 2;
+              continue;
+            }
+            if (normalized[i] === '[') {
+              const sub = this.extractBracket(normalized, i);
+              raw += sub.raw;
+              i = sub.nextIndex;
+              continue;
+            }
+            if (normalized[i] === '"') { closed = true; i++; break; }
+            raw += normalized[i++];
+          }
+          if (!closed) throw new Error('missing close-quote \'"\'');
+          words.push({ type: 'quote', val: raw });
+        } else {
+          let raw = '';
+          while (i < len && !/[ \t\r\n;]/.test(normalized[i])) {
+            if (normalized[i] === '\\' && i + 1 < len) {
+              raw += normalized[i] + normalized[i + 1];
+              i += 2;
+            } else if (normalized[i] === '[') {
+              const sub = this.extractBracket(normalized, i);
+              raw += sub.raw;
+              i = sub.nextIndex;
+            } else if (normalized[i] === '{') {
+              let depth = 1;
+              raw += normalized[i++];
+              while (i < len && depth > 0) {
+                if (normalized[i] === '\\' && i + 1 < len) { raw += normalized[i] + normalized[i + 1]; i += 2; continue; }
+                if (normalized[i] === '{') depth++;
+                else if (normalized[i] === '}') depth--;
+                raw += normalized[i++];
+              }
+            } else {
+              raw += normalized[i++];
+            }
+          }
+          words.push({ type: 'bare', val: raw });
+        }
+      }
+      if (words.length > 0) stmts.push(words);
+    }
+    return stmts;
+  }
+
+  extractBracket(str, startIdx) {
+    let i = startIdx + 1;
+    let depth = 1;
+    while (i < str.length && depth > 0) {
+      if (str[i] === '\\' && i + 1 < str.length) { i += 2; continue; }
+      if (str[i] === '{') {
+        let bd = 1;
+        i++;
+        while (i < str.length && bd > 0) {
+          if (str[i] === '\\' && i + 1 < str.length) { i += 2; continue; }
+          if (str[i] === '{') bd++;
+          else if (str[i] === '}') bd--;
+          i++;
+        }
+        continue;
+      }
+      if (str[i] === '[') depth++;
+      else if (str[i] === ']') depth--;
+      i++;
+    }
+    if (depth !== 0) throw new Error('missing close-bracket "]"');
+    return {
+      raw: str.slice(startIdx, i),
+      inner: str.slice(startIdx + 1, i - 1),
+      nextIndex: i
+    };
+  }
+
+  substituteString(str, keepBraces = false) {
+    let out = '';
+    let i = 0;
+    while (i < str.length) {
+      const ch = str[i];
+      if (ch === '\\' && i + 1 < str.length) {
+        const next = str[i + 1];
+        if (next === 'n') out += '\n';
+        else if (next === 't') out += '\t';
+        else if (next === 'r') out += '\r';
+        else out += next;
+        i += 2;
+      } else if (ch === '[') {
+        const sub = this.extractBracket(str, i);
+        out += this.evalInternal(sub.inner).value;
+        i = sub.nextIndex;
+      } else if (ch === '$') {
+        if (str[i + 1] === '{') {
+          const end = str.indexOf('}', i + 2);
+          if (end === -1) throw new Error('missing close-brace in variable reference');
+          out += this.getVar(str.slice(i + 2, end));
+          i = end + 1;
+        } else {
+          const m = /^[A-Za-z_][A-Za-z0-9_]*(\([^)]+\))?/.exec(str.slice(i + 1));
+          if (m) {
+            out += this.getVar(m[0]);
+            i += 1 + m[0].length;
+          } else {
+            out += '$';
+            i++;
+          }
+        }
+      } else {
+        out += ch;
+        i++;
+      }
+    }
+    return keepBraces ? out : out;
+  }
+
+  evalWord(word) {
+    if (word.type === 'brace') return word.val;
+    return this.substituteString(word.val);
+  }
+
+  run(script, recordOutput = true) {
+    this.loopSteps = 0;
+    this.callDepth = 0;
+    if (recordOutput) this.lastRunOutput = [];
+    const res = this.evalInternal(script);
+    return res.value;
+  }
+
+  execSilent(script) {
+    const prevPrint = this.onPrint;
+    const prevOut = this.lastRunOutput;
+    this.onPrint = () => {};
+    try {
+      const res = this.evalInternal(script);
+      return res.value;
+    } finally {
+      this.onPrint = prevPrint;
+      this.lastRunOutput = prevOut;
+    }
+  }
+
+  evalInternal(script) {
+    const stmts = this.parseStatements(script);
+    let lastVal = '';
+    for (const words of stmts) {
+      const args = words.map(w => this.evalWord(w));
+      const cmd = args[0];
+      const res = this.dispatch(cmd, args.slice(1), words.slice(1));
+      if (res && typeof res === 'object' && res.__signal) return res;
+      lastVal = res == null ? '' : String(res);
+    }
+    return { value: lastVal };
+  }
+
+  emit(msg, type = 'out') {
+    this.lastRunOutput.push(String(msg));
+    this.onPrint(String(msg), type);
+  }
+
+  checkStep() {
+    this.loopSteps++;
+    if (this.loopSteps > this.maxLoopSteps) {
+      throw new Error(`Loop safety limit exceeded (${this.maxLoopSteps} iterations)`);
+    }
+  }
+
+  dispatch(cmd, args) {
+    const env = this.env;
+
+    switch (cmd) {
+      case 'puts': {
+        let noNewline = false;
+        let idx = 0;
+        if (args[0] === '-nonewline') { noNewline = true; idx = 1; }
+        if (args[idx] === 'stdout') idx++;
+        const msg = args[idx] != null ? args[idx] : '';
+        this.emit(noNewline ? msg : msg, 'out');
+        return '';
+      }
+      case 'set': {
+        if (args.length === 1) return this.getVar(args[0]);
+        if (args.length === 2) return this.setVar(args[0], args[1]);
+        throw new Error('wrong # args: should be "set varName ?newValue?"');
+      }
+      case 'unset': {
+        args.forEach(name => {
+          const scope = this.currentScope();
+          delete scope[name];
+          delete env.globals[name];
+          delete env.arrays[name];
+        });
+        return '';
+      }
+      case 'global': {
+        const scope = this.currentScope();
+        if (this.frames.length > 0) {
+          if (!scope.__globals) scope.__globals = new Set();
+          args.forEach(n => scope.__globals.add(n));
+        }
+        return '';
+      }
+      case 'append': {
+        const name = args[0];
+        if (!name) throw new Error('wrong # args: should be "append varName ?value ...?"');
+        const cur = this.hasVar(name) ? this.getVar(name) : '';
+        return this.setVar(name, cur + args.slice(1).join(''));
+      }
+      case 'incr': {
+        const name = args[0];
+        if (!name) throw new Error('wrong # args: should be "incr varName ?increment?"');
+        const inc = args.length > 1 ? Number(args[1]) : 1;
+        const cur = this.hasVar(name) ? Number(this.getVar(name)) : 0;
+        if (Number.isNaN(cur) || Number.isNaN(inc)) throw new Error('expected integer in incr');
+        return this.setVar(name, Math.trunc(cur + inc));
+      }
+      case 'expr': {
+        return evaluateTclExpr(args.join(' '), this);
+      }
+      case 'if': {
+        let i = 0;
+        while (i < args.length) {
+          if (args[i] === 'else') {
+            return this.evalInternal(args[i + 1] || '');
+          }
+          if (args[i] === 'elseif') i++;
+          const cond = evaluateTclExpr(args[i], this);
+          const bodyIdx = args[i + 1] === 'then' ? i + 2 : i + 1;
+          const body = args[bodyIdx] || '';
+          if (Number(cond) !== 0 && cond !== 'false' && cond !== '') {
+            return this.evalInternal(body);
+          }
+          i = bodyIdx + 1;
+        }
+        return '';
+      }
+      case 'foreach': {
+        if (args.length < 3) throw new Error('wrong # args: should be "foreach varName list body"');
+        const varNames = tclSplitList(args[0]);
+        const listItems = tclSplitList(args[1]);
+        const body = args[2];
+        let last = '';
+        for (let i = 0; i < listItems.length; i += varNames.length) {
+          this.checkStep();
+          varNames.forEach((vn, k) => this.setVar(vn, listItems[i + k] != null ? listItems[i + k] : ''));
+          const res = this.evalInternal(body);
+          if (res.__signal === 'break') break;
+          if (res.__signal === 'return') return res;
+          if (res.__signal === 'continue') continue;
+          last = res.value;
+        }
+        return last;
+      }
+      case 'for': {
+        if (args.length !== 4) throw new Error('wrong # args: should be "for start test next command"');
+        this.evalInternal(args[0]);
+        let last = '';
+        while (Number(evaluateTclExpr(args[1], this)) !== 0) {
+          this.checkStep();
+          const res = this.evalInternal(args[3]);
+          if (res.__signal === 'break') break;
+          if (res.__signal === 'return') return res;
+          this.evalInternal(args[2]);
+          last = res.value;
+        }
+        return last;
+      }
+      case 'while': {
+        if (args.length !== 2) throw new Error('wrong # args: should be "while test command"');
+        let last = '';
+        while (Number(evaluateTclExpr(args[0], this)) !== 0) {
+          this.checkStep();
+          const res = this.evalInternal(args[1]);
+          if (res.__signal === 'break') break;
+          if (res.__signal === 'return') return res;
+          last = res.value;
+        }
+        return last;
+      }
+      case 'break': return { __signal: 'break', value: '' };
+      case 'continue': return { __signal: 'continue', value: '' };
+      case 'return': return { __signal: 'return', value: args[0] != null ? args[0] : '' };
+      case 'proc': {
+        if (args.length !== 3) throw new Error('wrong # args: should be "proc name args body"');
+        const paramList = tclSplitList(args[1]).map(p => {
+          const sp = tclSplitList(p);
+          return { name: sp[0], hasDefault: sp.length > 1, defaultVal: sp[1] || '' };
+        });
+        env.procs[args[0]] = { params: paramList, body: args[2] };
+        return '';
+      }
+      case 'catch': {
+        const res = { code: 0, val: '' };
+        try {
+          res.val = this.evalInternal(args[0] || '').value;
+        } catch (err) {
+          res.code = 1;
+          res.val = err.message;
+        }
+        if (args[1]) this.setVar(args[1], res.val);
+        return String(res.code);
+      }
+      case 'list': return tclFormatList(args);
+      case 'concat': return args.map(a => a.trim()).filter(Boolean).join(' ');
+      case 'llength': return String(tclSplitList(args[0] || '').length);
+      case 'lindex': {
+        const items = tclSplitList(args[0] || '');
+        const idxRaw = args[1];
+        if (idxRaw === 'end') return items[items.length - 1] || '';
+        const endSub = /^end-(\d+)$/.exec(idxRaw || '');
+        const idx = endSub ? items.length - 1 - parseInt(endSub[1], 10) : parseInt(idxRaw, 10);
+        return items[idx] != null ? items[idx] : '';
+      }
+      case 'lrange': {
+        const items = tclSplitList(args[0] || '');
+        const toIdx = s => s === 'end' ? items.length - 1 : parseInt(s, 10);
+        return tclFormatList(items.slice(Math.max(0, toIdx(args[1])), toIdx(args[2]) + 1));
+      }
+      case 'lappend': {
+        const name = args[0];
+        const items = this.hasVar(name) ? tclSplitList(this.getVar(name)) : [];
+        items.push(...args.slice(1));
+        return this.setVar(name, tclFormatList(items));
+      }
+      case 'lsearch': {
+        let mode = 'glob', all = false, inline = false, idx = 0;
+        while (idx < args.length && args[idx].startsWith('-')) {
+          const f = args[idx++];
+          if (f === '-all') all = true;
+          else if (f === '-inline') inline = true;
+          else if (f === '-exact') mode = 'exact';
+          else if (f === '-glob') mode = 'glob';
+          else if (f === '-regexp') mode = 'regexp';
+        }
+        const items = tclSplitList(args[idx] || '');
+        const pat = args[idx + 1] || '';
+        const rx = mode === 'glob' ? tclGlobToRegex(pat) : mode === 'regexp' ? new RegExp(pat) : null;
+        const matches = [];
+        items.forEach((it, i) => {
+          const ok = mode === 'exact' ? it === pat : rx.test(it);
+          if (ok) matches.push(inline ? it : String(i));
+        });
+        if (all) return tclFormatList(matches);
+        return matches.length > 0 ? matches[0] : (inline ? '' : '-1');
+      }
+      case 'lsort': {
+        let decreasing = false, numeric = false, unique = false, idx = 0;
+        while (idx < args.length && args[idx].startsWith('-')) {
+          const f = args[idx++];
+          if (f === '-decreasing') decreasing = true;
+          else if (f === '-integer' || f === '-real') numeric = true;
+          else if (f === '-unique') unique = true;
+        }
+        let items = tclSplitList(args[idx] || '');
+        if (unique) items = [...new Set(items)];
+        items.sort((a, b) => numeric ? (Number(a) - Number(b)) : a.localeCompare(b));
+        if (decreasing) items.reverse();
+        return tclFormatList(items);
+      }
+      case 'join': return tclSplitList(args[0] || '').join(args[1] != null ? args[1] : ' ');
+      case 'split': {
+        const s = String(args[0] || '');
+        const sep = args[1] != null ? args[1] : ' \t\n\r';
+        if (sep === '') return tclFormatList(s.split(''));
+        const rx = new RegExp(`[${sep.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}]`);
+        return tclFormatList(s.split(rx));
+      }
+      case 'string': {
+        const sub = args[0];
+        const s = String(args[1] != null ? args[1] : '');
+        if (sub === 'length') return String(s.length);
+        if (sub === 'toupper') return s.toUpperCase();
+        if (sub === 'tolower') return s.toLowerCase();
+        if (sub === 'trim') return s.trim();
+        if (sub === 'index') return s[parseInt(args[2], 10)] || '';
+        if (sub === 'range') {
+          const a = parseInt(args[2], 10);
+          const b = args[3] === 'end' ? s.length - 1 : parseInt(args[3], 10);
+          return s.slice(a, b + 1);
+        }
+        if (sub === 'equal') return args[1] === args[2] ? '1' : '0';
+        if (sub === 'compare') return String((args[1] || '').localeCompare(args[2] || ''));
+        if (sub === 'first') return String((args[2] || '').indexOf(args[1] || ''));
+        if (sub === 'repeat') return s.repeat(Math.min(200, Math.max(0, parseInt(args[2], 10) || 0)));
+        if (sub === 'match') {
+          const nocase = args[1] === '-nocase';
+          const pat = nocase ? args[2] : args[1];
+          const txt = nocase ? args[3] : args[2];
+          return tclGlobToRegex(pat).test(txt || '') ? '1' : '0';
+        }
+        if (sub === 'map') {
+          const pairs = tclSplitList(args[1] || '');
+          let out = args[2] || '';
+          for (let i = 0; i + 1 < pairs.length; i += 2) {
+            out = out.split(pairs[i]).join(pairs[i + 1]);
+          }
+          return out;
+        }
+        throw new Error(`unknown string subcommand "${sub}"`);
+      }
+      case 'format': {
+        const fmt = args[0] || '';
+        let ai = 1;
+        return fmt.replace(/%([+-]?\d*(?:\.\d+)?)([sdfxX%])/g, (_, spec, type) => {
+          if (type === '%') return '%';
+          const val = args[ai++];
+          if (type === 's') return String(val == null ? '' : val);
+          const n = Number(val);
+          if (type === 'd') return String(Math.trunc(n));
+          if (type === 'x') return Math.trunc(n).toString(16);
+          if (type === 'X') return Math.trunc(n).toString(16).toUpperCase();
+          if (type === 'f') {
+            const pMatch = /\.(\d+)/.exec(spec);
+            return n.toFixed(pMatch ? parseInt(pMatch[1], 10) : 6);
+          }
+          return String(val);
+        });
+      }
+      case 'regexp': {
+        let all = false, inline = false, idx = 0;
+        while (idx < args.length && args[idx].startsWith('-')) {
+          if (args[idx] === '-all') all = true;
+          else if (args[idx] === '-inline') inline = true;
+          idx++;
+        }
+        const rx = new RegExp(args[idx] || '', all ? 'g' : '');
+        const str = args[idx + 1] || '';
+        if (inline) {
+          const m = str.match(rx);
+          return m ? tclFormatList(m) : '';
+        }
+        const m = rx.exec(str);
+        if (!m) return '0';
+        const vars = args.slice(idx + 2);
+        vars.forEach((v, k) => { if (m[k] != null) this.setVar(v, m[k]); });
+        return '1';
+      }
+      case 'regsub': {
+        let all = false, idx = 0;
+        while (idx < args.length && args[idx].startsWith('-')) {
+          if (args[idx] === '-all') all = true;
+          idx++;
+        }
+        const rx = new RegExp(args[idx] || '', all ? 'g' : '');
+        const str = args[idx + 1] || '';
+        const rep = args[idx + 2] || '';
+        const outVar = args[idx + 3];
+        const out = str.replace(rx, rep);
+        if (outVar) {
+          this.setVar(outVar, out);
+          return str === out ? '0' : '1';
+        }
+        return out;
+      }
+      case 'dict': {
+        const sub = args[0];
+        if (sub === 'create') return tclFormatList(args.slice(1));
+        if (sub === 'get') {
+          const kv = tclSplitList(args[1] || '');
+          for (let i = 0; i + 1 < kv.length; i += 2) if (kv[i] === args[2]) return kv[i + 1];
+          throw new Error(`key "${args[2]}" not known in dictionary`);
+        }
+        if (sub === 'exists') {
+          const kv = tclSplitList(args[1] || '');
+          for (let i = 0; i + 1 < kv.length; i += 2) if (kv[i] === args[2]) return '1';
+          return '0';
+        }
+        if (sub === 'keys') {
+          const kv = tclSplitList(args[1] || '');
+          const keys = [];
+          for (let i = 0; i + 1 < kv.length; i += 2) keys.push(kv[i]);
+          return tclFormatList(keys);
+        }
+        if (sub === 'values') {
+          const kv = tclSplitList(args[1] || '');
+          const vals = [];
+          for (let i = 0; i + 1 < kv.length; i += 2) vals.push(kv[i + 1]);
+          return tclFormatList(vals);
+        }
+        if (sub === 'size') return String(Math.floor(tclSplitList(args[1] || '').length / 2));
+        if (sub === 'set') {
+          const name = args[1];
+          const kv = this.hasVar(name) ? tclSplitList(this.getVar(name)) : [];
+          let found = false;
+          for (let i = 0; i + 1 < kv.length; i += 2) {
+            if (kv[i] === args[2]) { kv[i + 1] = args[3]; found = true; break; }
+          }
+          if (!found) kv.push(args[2], args[3]);
+          return this.setVar(name, tclFormatList(kv));
+        }
+        throw new Error(`unknown dict subcommand "${sub}"`);
+      }
+      case 'array': {
+        const sub = args[0];
+        const aName = args[1];
+        const arr = env.arrays[aName];
+        if (sub === 'exists') return arr ? '1' : '0';
+        if (sub === 'size') return arr ? String(Object.keys(arr).length) : '0';
+        if (sub === 'names') return arr ? tclFormatList(Object.keys(arr)) : '';
+        throw new Error(`unknown array subcommand "${sub}"`);
+      }
+      case 'info': {
+        const sub = args[0];
+        if (sub === 'exists') return this.hasVar(args[1]) ? '1' : '0';
+        if (sub === 'tclversion') return '8.6';
+        if (sub === 'procs') return tclFormatList(Object.keys(env.procs));
+        if (sub === 'vars') {
+          const scope = this.currentScope();
+          return tclFormatList(Object.keys(scope).filter(k => k !== '__globals'));
+        }
+        if (sub === 'commands') {
+          const built = ['puts', 'set', 'expr', 'list', 'llength', 'lindex', 'lsearch', 'lsort', 'foreach', 'for', 'while', 'if', 'proc', 'string', 'format', 'regexp', 'dict', 'get_cells', 'get_nets', 'get_ports', 'sizeof_collection', 'foreach_in_collection', 'get_attribute', 'report_timing', 'report_area', 'report_power', 'create_clock'];
+          const all = [...built, ...Object.keys(env.procs)];
+          return args[1] ? tclFormatList(all.filter(c => tclGlobToRegex(args[1]).test(c))) : tclFormatList(all);
+        }
+        throw new Error(`unknown info subcommand "${sub}"`);
+      }
+
+      // ---- Mock Synopsys ICC2 / PrimeTime EDA Commands ----
+      case 'get_cells': {
+        const pat = args[0] || '*';
+        const rx = tclGlobToRegex(pat);
+        return tclFormatList(env.design.cells.filter(c => rx.test(c.full_name) || rx.test(c.ref_name)).map(c => c.full_name));
+      }
+      case 'get_nets': {
+        const rx = tclGlobToRegex(args[0] || '*');
+        return tclFormatList(env.design.nets.filter(n => rx.test(n)));
+      }
+      case 'get_ports': {
+        const rx = tclGlobToRegex(args[0] || '*');
+        return tclFormatList(env.design.ports.filter(p => rx.test(p)));
+      }
+      case 'sizeof_collection': {
+        return String(tclSplitList(args[0] || '').length);
+      }
+      case 'foreach_in_collection': {
+        if (args.length !== 3) throw new Error('wrong # args: foreach_in_collection var collection body');
+        const vn = args[0];
+        const items = tclSplitList(args[1]);
+        const body = args[2];
+        let last = '';
+        for (const it of items) {
+          this.checkStep();
+          this.setVar(vn, it);
+          const res = this.evalInternal(body);
+          if (res.__signal === 'break') break;
+          if (res.__signal === 'return') return res;
+          last = res.value;
+        }
+        return last;
+      }
+      case 'get_attribute': {
+        const objName = String(args[0] || '').trim();
+        const attr = String(args[1] || '').trim();
+        const cell = env.design.cells.find(c => c.full_name === objName);
+        if (cell) {
+          if (!(attr in cell)) throw new Error(`Unknown attribute "${attr}" on cell ${objName}`);
+          return String(cell[attr]);
+        }
+        if (env.design.nets.includes(objName) && attr === 'full_name') return objName;
+        if (env.design.ports.includes(objName) && attr === 'full_name') return objName;
+        throw new Error(`Object "${objName}" not found in design ${env.design.name}`);
+      }
+      case 'create_clock': {
+        let period = env.design.clockPeriod;
+        let name = env.design.clockName;
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '-period' && args[i + 1]) period = parseFloat(args[++i]);
+          else if (args[i] === '-name' && args[i + 1]) name = args[++i];
+        }
+        if (Number.isNaN(period) || period <= 0) throw new Error('Clock period must be a positive number (ns)');
+        const delta = period - env.design.clockPeriod;
+        env.design.cells.forEach(c => { c.slack = Number((c.slack + delta).toFixed(3)); });
+        env.design.clockPeriod = period;
+        env.design.clockName = name;
+        this.emit(`Created clock '${name}' with period ${period.toFixed(2)} ns (${(1000 / period).toFixed(1)} MHz). Timing slacks updated.`, 'info');
+        return '1';
+      }
+      case 'set_input_delay': {
+        const val = parseFloat(args[0]);
+        if (!Number.isNaN(val)) env.constraints.inputDelay = val;
+        this.emit(`Applied input delay: ${env.constraints.inputDelay} ns`, 'info');
+        return '1';
+      }
+      case 'set_output_delay': {
+        const val = parseFloat(args[0]);
+        if (!Number.isNaN(val)) env.constraints.outputDelay = val;
+        this.emit(`Applied output delay: ${env.constraints.outputDelay} ns`, 'info');
+        return '1';
+      }
+      case 'report_timing': {
+        const isMin = args.includes('min');
+        const mpIdx = args.indexOf('-max_paths');
+        const maxPaths = mpIdx !== -1 ? Math.max(1, parseInt(args[mpIdx + 1], 10) || 3) : 3;
+        const sorted = [...env.design.cells].sort((a, b) => isMin ? (b.slack - a.slack) : (a.slack - b.slack)).slice(0, maxPaths);
+        const lines = [
+          `****************************************`,
+          `Report : timing (${isMin ? 'min / hold' : 'max / setup'})`,
+          `Design : ${env.design.name}   Clock: ${env.design.clockName} (${env.design.clockPeriod.toFixed(2)} ns)`,
+          `****************************************`,
+          `Endpoint           Ref Cell       Vt      Slack (ns)  Status`,
+          `------------------------------------------------------------`
+        ];
+        sorted.forEach(c => {
+          const status = c.slack < 0 ? 'VIOLATED' : 'MET';
+          lines.push(`${c.full_name.padEnd(18)} ${c.ref_name.padEnd(14)} ${c.vt_type.padEnd(7)} ${c.slack.toFixed(2).padStart(7)}     ${status}`);
+        });
+        this.emit(lines.join('\n'), 'out');
+        return '';
+      }
+      case 'report_area': {
+        const total = env.design.cells.reduce((s, c) => s + c.area, 0);
+        const macros = env.design.cells.filter(c => c.is_macro).reduce((s, c) => s + c.area, 0);
+        const std = total - macros;
+        this.emit(
+          `Design: ${env.design.name}\n` +
+          `  Std Cell Count : ${env.design.cells.filter(c => !c.is_macro).length}\n` +
+          `  Macro Count    : ${env.design.cells.filter(c => c.is_macro).length}\n` +
+          `  Std Cell Area  : ${std.toFixed(2)} um^2\n` +
+          `  Macro Area     : ${macros.toFixed(2)} um^2\n` +
+          `  Total Area     : ${total.toFixed(2)} um^2`,
+          'out'
+        );
+        return '';
+      }
+      case 'report_power': {
+        const freq = 1000 / env.design.clockPeriod;
+        const dyn = (0.042 * freq).toFixed(2);
+        const leak = (3.45).toFixed(2);
+        this.emit(
+          `Power Summary (${env.design.name} @ ${freq.toFixed(1)} MHz):\n` +
+          `  Dynamic Power  : ${dyn} mW\n` +
+          `  Leakage Power  : ${leak} mW\n` +
+          `  Total Power    : ${(parseFloat(dyn) + parseFloat(leak)).toFixed(2)} mW`,
+          'out'
+        );
+        return '';
+      }
+      case 'check_design': {
+        this.emit(`Checking design '${env.design.name}'... 0 floating pins, 0 multidriven nets, 2 macros found. OK.`, 'pass');
+        return '1';
+      }
+      case 'start_gui': {
+        this.emit('Note: Running inside browser TCL sandbox. Try the "Interactive VLSI GUI Laboratory" above!', 'info');
+        return '';
+      }
+      case 'pwd': return `/work/educatevlsi/${env.design.name}`;
+      case 'ls': return 'design.v  constraints.sdc  tech.tf  lib/  reports/  scripts/';
+      case 'vars': {
+        const entries = Object.entries(env.globals).map(([k, v]) => `  ${k} = ${v}`);
+        this.emit(entries.length ? entries.join('\n') : '(no variables defined)', 'info');
+        return '';
+      }
+      case 'procs': {
+        const names = Object.keys(env.procs);
+        this.emit(names.length ? names.join(', ') : '(no user procs defined)', 'info');
+        return '';
+      }
+      case 'history': {
+        this.emit(this.commandHistory.map((c, i) => `  ${i + 1}: ${c}`).join('\n') || '(empty)', 'info');
+        return '';
+      }
+      case 'source': {
+        const target = args[0] || '';
+        const found = (state.tclSavedScripts || []).find(s => s.name === target);
+        if (!found) throw new Error(`couldn't read saved script "${target}"`);
+        return this.evalInternal(found.code).value;
+      }
+      case 'help': {
+        this.emit(
+          `Available EducateVLSI TCL / EDA Commands:\n` +
+          `  Core TCL : puts, set, unset, append, incr, expr, if, for, while, foreach,\n` +
+          `             proc, return, break, continue, catch, info, global, format\n` +
+          `  Lists    : list, llength, lindex, lrange, lappend, lsearch, lsort, join, split\n` +
+          `  Strings  : string (length/range/toupper/tolower/trim/match/map), regexp, regsub\n` +
+          `  Data     : dict (create/get/set/keys/values/exists/size), array (names/size/exists)\n` +
+          `  EDA Mock : get_cells, get_nets, get_ports, sizeof_collection, get_attribute,\n` +
+          `             foreach_in_collection, create_clock, set_input_delay, set_output_delay,\n` +
+          `             report_timing, report_area, report_power, check_design\n` +
+          `  Shell    : help, vars, procs, history, pwd, ls, source <saved_name>, clear, reset`,
+          'info'
+        );
+        return '';
+      }
+      default: {
+        if (env.procs[cmd]) {
+          this.callDepth++;
+          if (this.callDepth > this.maxCallDepth) {
+            this.callDepth--;
+            throw new Error(`Recursion depth exceeded (${this.maxCallDepth})`);
+          }
+          const procDef = env.procs[cmd];
+          const frame = {};
+          procDef.params.forEach((p, idx) => {
+            if (idx < args.length) frame[p.name] = args[idx];
+            else if (p.hasDefault) frame[p.name] = p.defaultVal;
+            else throw new Error(`wrong # args: should be "${cmd} ${procDef.params.map(x => x.name).join(' ')}"`);
+          });
+          this.frames.push(frame);
+          try {
+            const res = this.evalInternal(procDef.body);
+            return res.value;
+          } finally {
+            this.frames.pop();
+            this.callDepth--;
+          }
+        }
+        throw new Error(`invalid command name "${cmd}". Type "help" for available commands.`);
+      }
+    }
+  }
+}
+
+let tclInterp = null;
+let tclShellMode = 'tclsh';
+let tclActiveChallengeId = TCL_CHALLENGES[0].id;
+let tclHistoryIdx = -1;
+
+function appendTerminalLine(text, type = 'out') {
+  const out = document.getElementById('tclTerminalOutput');
+  if (!out) return;
+  const line = document.createElement('div');
+  line.className = `tcl-log-line tcl-log-${type}`;
+  line.textContent = text;
+  out.appendChild(line);
+  out.scrollTop = out.scrollHeight;
+}
+
+function getPromptString() {
+  return tclShellMode === 'icc2' ? 'icc2_shell>' : 'tclsh%';
+}
+
+function updateLineNumbers() {
+  const editor = document.getElementById('tclScriptEditor');
+  const gutter = document.getElementById('tclLineNumbers');
+  if (!editor || !gutter) return;
+  const count = Math.max(1, editor.value.split('\n').length);
+  gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
+  gutter.scrollTop = editor.scrollTop;
+}
+
+function executeTclInput(code, label = null) {
+  if (!tclInterp) return;
+  const trimmed = String(code || '').trim();
+  if (!trimmed) return;
+
+  if (trimmed === 'clear') {
+    const out = document.getElementById('tclTerminalOutput');
+    if (out) out.innerHTML = '';
+    return;
+  }
+  if (trimmed === 'reset') {
+    tclInterp.reset();
+    appendTerminalLine('Session reset: variables, procs, and top_riscv_core timing restored.', 'info');
+    updateTclTelemetry();
+    return;
+  }
+
+  tclInterp.commandHistory.push(trimmed);
+  tclHistoryIdx = tclInterp.commandHistory.length;
+
+  const displayCmd = label || trimmed.split('\n')[0] + (trimmed.includes('\n') ? ' ...' : '');
+  appendTerminalLine(`${getPromptString()} ${displayCmd}`, 'cmd');
+
+  try {
+    const result = tclInterp.run(trimmed, true);
+    if (result !== '' && result != null) {
+      appendTerminalLine(result, 'result');
+    }
+  } catch (err) {
+    appendTerminalLine(`Error: ${err.message}`, 'error');
+  }
+  updateTclTelemetry();
+}
+
+function updateTclTelemetry() {
+  const modeLabel = document.getElementById('tclActiveModeLabel');
+  const promptEl = document.getElementById('tclPromptSymbol');
+  const titleEl = document.getElementById('tclTerminalTitle');
+  const progEl = document.getElementById('tclChallengeProgress');
+  const badgeEl = document.getElementById('tclChallengesBadge');
+  const savedEl = document.getElementById('tclSavedCount');
+  const clkEl = document.getElementById('tclVirtualClk');
+
+  if (modeLabel) modeLabel.textContent = tclShellMode === 'icc2' ? 'icc2_shell (Mock EDA)' : 'tclsh 8.6 (Mock EDA)';
+  if (promptEl) promptEl.textContent = getPromptString();
+  if (titleEl && tclInterp) titleEl.textContent = `${tclShellMode === 'icc2' ? 'icc2_shell' : 'tclsh'} • ${tclInterp.env.design.name}`;
+  if (progEl) progEl.textContent = `${state.tclSolvedIds.size} / ${TCL_CHALLENGES.length} Solved`;
+  if (badgeEl) badgeEl.textContent = `${state.tclSolvedIds.size}/${TCL_CHALLENGES.length}`;
+  if (savedEl) savedEl.textContent = String((state.tclSavedScripts || []).length);
+  if (clkEl && tclInterp) clkEl.textContent = `${tclInterp.env.design.clockPeriod.toFixed(2)} ns`;
+}
+
+function renderSavedScriptsDropdown() {
+  const sel = document.getElementById('tclSavedScriptsSelect');
+  if (!sel) return;
+  const scripts = state.tclSavedScripts || [];
+  sel.innerHTML = `<option value="">Load saved (${scripts.length})...</option>` +
+    scripts.map((s, idx) => `<option value="${idx}">${escapeHtml(s.name)}</option>`).join('');
+}
+
+function renderTclChallenges() {
+  const listEl = document.getElementById('tclChallengeList');
+  if (!listEl) return;
+
+  listEl.innerHTML = TCL_CHALLENGES.map((ch, idx) => {
+    const isSolved = state.tclSolvedIds.has(ch.id);
+    const isActive = ch.id === tclActiveChallengeId;
+    return `
+      <button type="button" class="tcl-challenge-item ${isActive ? 'active' : ''} ${isSolved ? 'solved' : ''}" data-ch-id="${ch.id}">
+        <span class="tcl-ch-item-left">
+          <span class="tcl-ch-num">${isSolved ? '✓' : idx + 1}</span>
+          <span class="tcl-ch-title">${escapeHtml(ch.title)}</span>
+        </span>
+        <span class="tcl-ch-diff">${escapeHtml(ch.difficulty)}</span>
+      </button>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('.tcl-challenge-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      tclActiveChallengeId = btn.dataset.chId;
+      renderTclChallenges();
+      renderActiveChallengeDetail(false);
+    });
+  });
+
+  renderActiveChallengeDetail(false);
+}
+
+function renderActiveChallengeDetail(showHint = false) {
+  const detailEl = document.getElementById('tclChallengeDetail');
+  if (!detailEl) return;
+  const ch = TCL_CHALLENGES.find(c => c.id === tclActiveChallengeId) || TCL_CHALLENGES[0];
+  const isSolved = state.tclSolvedIds.has(ch.id);
+
+  detailEl.innerHTML = `
+    <div class="tcl-ch-detail-title">
+      <span>${escapeHtml(ch.title)}</span>
+      <span class="badge ${isSolved ? 'badge-emerald' : 'badge-cyan'}" style="font-size:0.68rem;">${isSolved ? 'Solved ✓' : escapeHtml(ch.difficulty)}</span>
+    </div>
+    <p class="tcl-ch-detail-desc">${escapeHtml(ch.desc).replace(/`([^`]+)`/g, '<code style="color:var(--accent-cyan); font-family:var(--font-mono);">$1</code>')}</p>
+    ${showHint ? `<div class="tcl-ch-hint-box">Hint: ${escapeHtml(ch.hint)}</div>` : ''}
+    <div class="tcl-ch-actions">
+      <button type="button" class="btn-secondary" id="tclLoadStarterBtn">Load Starter</button>
+      <button type="button" class="btn-secondary" id="tclToggleHintBtn">${showHint ? 'Hide Hint' : 'Hint'}</button>
+      <button type="button" class="btn-primary" id="tclCheckChallengeBtn">Check Solution</button>
+    </div>
+  `;
+
+  document.getElementById('tclLoadStarterBtn')?.addEventListener('click', () => {
+    const editor = document.getElementById('tclScriptEditor');
+    if (editor) {
+      editor.value = ch.starter;
+      updateLineNumbers();
+      editor.focus();
+      showToast(`Loaded starter for "${ch.title}"`);
+    }
+  });
+
+  document.getElementById('tclToggleHintBtn')?.addEventListener('click', () => {
+    renderActiveChallengeDetail(!showHint);
+  });
+
+  document.getElementById('tclCheckChallengeBtn')?.addEventListener('click', () => {
+    const editor = document.getElementById('tclScriptEditor');
+    const code = editor?.value.trim();
+    if (code) executeTclInput(code, `[check: ${ch.title}]`);
+    const verdict = ch.check(tclInterp);
+    if (verdict.pass) {
+      state.tclSolvedIds.add(ch.id);
+      persistActiveUserProgress();
+      appendTerminalLine(`✓ ${verdict.msg}`, 'pass');
+      showToast(`Challenge solved: ${ch.title}! 🎉`);
+      renderTclChallenges();
+      updateTclTelemetry();
+    } else {
+      appendTerminalLine(`✗ ${verdict.msg}`, 'warn');
+    }
+  });
+}
+
+function refreshTclLabUI() {
+  renderTclChallenges();
+  renderSavedScriptsDropdown();
+  updateTclTelemetry();
+}
+
+function initTclPracticeLab() {
+  const out = document.getElementById('tclTerminalOutput');
+  if (!out) return;
+
+  tclInterp = new TclInterpreter((msg, type) => appendTerminalLine(msg, type));
+
+  appendTerminalLine('EducateVLSI Interactive TCL 8.6 & Mock EDA Shell Ready', 'pass');
+  appendTerminalLine('Preloaded design: top_riscv_core (13 cells, 2 SRAM macros, 11 nets, clk = 2.50 ns)', 'info');
+  appendTerminalLine('Type "help" to list supported TCL/EDA commands, or pick a challenge on the left.', 'info');
+
+  const editor = document.getElementById('tclScriptEditor');
+  if (editor && !editor.value) {
+    editor.value = `# Welcome to EducateVLSI TCL Practice Lab!\nset block "top_riscv_core"\nputs "Analyzing $block..."\nputs "Cell count: [sizeof_collection [get_cells *]]"\nreport_timing -delay_type max -max_paths 3\n`;
+    updateLineNumbers();
+  }
+
+  // REPL submit
+  document.getElementById('tclReplForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('tclReplInput');
+    if (!input) return;
+    const val = input.value;
+    input.value = '';
+    executeTclInput(val);
+  });
+
+  // REPL history navigation
+  document.getElementById('tclReplInput')?.addEventListener('keydown', (e) => {
+    if (!tclInterp || tclInterp.commandHistory.length === 0) return;
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      tclHistoryIdx = Math.max(0, tclHistoryIdx - 1);
+      e.target.value = tclInterp.commandHistory[tclHistoryIdx] || '';
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      tclHistoryIdx = Math.min(tclInterp.commandHistory.length, tclHistoryIdx + 1);
+      e.target.value = tclInterp.commandHistory[tclHistoryIdx] || '';
+    }
+  });
+
+  // Editor events
+  if (editor) {
+    editor.addEventListener('input', updateLineNumbers);
+    editor.addEventListener('scroll', updateLineNumbers);
+    editor.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        executeTclInput(editor.value, '[run script_practice.tcl]');
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        editor.value = editor.value.slice(0, start) + '  ' + editor.value.slice(end);
+        editor.selectionStart = editor.selectionEnd = start + 2;
+        updateLineNumbers();
+      }
+    });
+  }
+
+  document.getElementById('tclRunEditorBtn')?.addEventListener('click', () => {
+    if (editor) executeTclInput(editor.value, '[run script_practice.tcl]');
+  });
+  document.getElementById('tclClearEditorBtn')?.addEventListener('click', () => {
+    if (editor) { editor.value = ''; updateLineNumbers(); }
+  });
+  document.getElementById('tclClearOutputBtn')?.addEventListener('click', () => {
+    out.innerHTML = '';
+  });
+  document.getElementById('tclResetSessionBtn')?.addEventListener('click', () => {
+    tclInterp.reset();
+    appendTerminalLine('Session reset: variables, procs, and virtual design restored.', 'info');
+    updateTclTelemetry();
+  });
+
+  // Save script
+  document.getElementById('tclSaveScriptBtn')?.addEventListener('click', () => {
+    const code = editor?.value.trim();
+    if (!code) { showToast('Nothing to save yet.'); return; }
+    const defaultName = `practice_${(state.tclSavedScripts || []).length + 1}.tcl`;
+    const name = window.prompt('Name your TCL script:', defaultName);
+    if (!name) return;
+    const cleanName = name.trim();
+    const list = Array.isArray(state.tclSavedScripts) ? [...state.tclSavedScripts] : [];
+    const existingIdx = list.findIndex(s => s.name === cleanName);
+    const entry = { name: cleanName, code, savedAt: new Date().toISOString() };
+    if (existingIdx >= 0) list[existingIdx] = entry;
+    else list.unshift(entry);
+    state.tclSavedScripts = list;
+    persistActiveUserProgress();
+    renderSavedScriptsDropdown();
+    updateTclTelemetry();
+    showToast(`Saved "${cleanName}"${state.currentUser ? ` to ${state.currentUser.name}` : ' locally'}.`);
+  });
+
+  // Load saved script
+  document.getElementById('tclSavedScriptsSelect')?.addEventListener('change', (e) => {
+    const idx = parseInt(e.target.value, 10);
+    if (Number.isNaN(idx) || !state.tclSavedScripts[idx]) return;
+    if (editor) {
+      editor.value = state.tclSavedScripts[idx].code;
+      updateLineNumbers();
+      showToast(`Loaded "${state.tclSavedScripts[idx].name}"`);
+    }
+    e.target.value = '';
+  });
+
+  // Download .tcl
+  document.getElementById('tclDownloadScriptBtn')?.addEventListener('click', () => {
+    const code = editor?.value || '';
+    const blob = new Blob([code], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'script_practice.tcl';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Downloaded script_practice.tcl');
+  });
+
+  // Shell Mode toggle
+  document.querySelectorAll('.tcl-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tcl-mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      tclShellMode = btn.dataset.mode || 'tclsh';
+      updateTclTelemetry();
+      appendTerminalLine(`Switched prompt to ${getPromptString()}`, 'info');
+    });
+  });
+
+  // Workspace view tabs (Split / Terminal / Editor)
+  document.querySelectorAll('.tcl-ws-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tcl-ws-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const body = document.getElementById('tclWorkspaceBody');
+      if (body) {
+        body.classList.remove('view-split', 'view-terminal', 'view-editor');
+        body.classList.add(`view-${btn.dataset.view}`);
+      }
+    });
+  });
+
+  // Quick insert snippets
+  document.querySelectorAll('.tcl-snippet-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const replInput = document.getElementById('tclReplInput');
+      if (replInput) {
+        replInput.value = chip.dataset.snippet || '';
+        replInput.focus();
+      }
+    });
+  });
+
+  refreshTclLabUI();
+}
+
 
 
