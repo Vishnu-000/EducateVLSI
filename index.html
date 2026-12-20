@@ -160,6 +160,7 @@
         <ul class="nav-menu" id="primaryNav">
           <li><a href="#learn" class="nav-item-link" id="navLinkLearn" style="color: var(--accent-cyan); font-weight: 700;"><span class="nav-badge-dot cyan"></span> 'LEARN' Academy</a></li>
           <li><a href="#study-vault" class="nav-item-link" id="navLinkStudyVault" style="color: var(--accent-emerald); font-weight: 700;"><span class="nav-badge-dot emerald"></span> 'STUDY' Vault</a></li>
+          <li><a href="#tcl-practice" class="nav-item-link" id="navLinkTclLabTop" title="TCL Terminal Practice Lab" style="color: var(--accent-purple); font-weight: 700;"><span class="nav-badge-dot purple"></span> TCL Lab</a></li>
           <li><a href="#flashcards" class="nav-item-link active" id="navLinkFlashcards">Flashcards</a></li>
           <li><a href="#calculators" class="nav-item-link" id="navLinkCalculators">Calculators</a></li>
           <li><a href="#debug" class="nav-item-link" id="navLinkDebug">Debug Center</a></li>
@@ -1761,9 +1762,16 @@
             <span>Clock: <strong id="tclVirtualClk">2.50 ns</strong></span>
           </div>
         </div>
-        <div class="tcl-lab-mode-switch" role="group" aria-label="Shell Mode">
-          <button type="button" class="tcl-mode-btn active" data-mode="tclsh" id="tclModeTclshBtn">tclsh %</button>
-          <button type="button" class="tcl-mode-btn" data-mode="icc2" id="tclModeIcc2Btn">icc2_shell &gt;</button>
+        <div class="tcl-topbar-controls">
+          <div class="tcl-lab-mode-switch" role="group" aria-label="Shell Mode">
+            <button type="button" class="tcl-mode-btn active" data-mode="tclsh" id="tclModeTclshBtn">tclsh %</button>
+            <button type="button" class="tcl-mode-btn" data-mode="icc2" id="tclModeIcc2Btn">icc2_shell &gt;</button>
+          </div>
+          <button type="button" class="tcl-fullscreen-btn" id="tclFullscreenBtn" aria-pressed="false" title="Toggle Fullscreen (Esc to exit)">
+            <svg class="icon-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <svg class="icon-compress" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" hidden><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <span id="tclFullscreenLabel">Fullscreen</span>
+          </button>
         </div>
       </div>
 
@@ -1823,6 +1831,7 @@
                 <div class="tcl-pane-actions">
                   <button type="button" class="tcl-mini-btn" id="tclResetSessionBtn" title="Reset variables, procs, and virtual design">Reset</button>
                   <button type="button" class="tcl-mini-btn" id="tclClearOutputBtn" title="Clear terminal screen">Clear</button>
+                  <button type="button" class="tcl-mini-btn" id="tclPaneFullscreenBtn" title="Toggle Fullscreen (Esc to exit)">⛶ Full</button>
                 </div>
               </div>
               <div class="tcl-output-area" id="tclTerminalOutput" role="log" aria-live="polite">

@@ -5562,21 +5562,218 @@ html, body {
 
 @media (max-width: 1280px) {
   .nav-menu {
-    gap: 0.35rem;
+    gap: 0.25rem;
   }
   .nav-item-link {
-    font-size: 0.8rem;
-    padding: 0.36rem 0.42rem;
+    font-size: 0.78rem;
+    padding: 0.34rem 0.38rem;
   }
   .nav-dropdown-btn {
-    padding: 0.36rem 0.55rem;
-    font-size: 0.8rem;
+    padding: 0.34rem 0.5rem;
+    font-size: 0.78rem;
   }
   .btn-youtube-nav span {
     display: none;
   }
   .btn-youtube-nav {
     padding: 0.45rem 0.6rem;
+  }
+}
+
+.nav-badge-dot.purple {
+  background: var(--accent-purple);
+  box-shadow: 0 0 8px var(--accent-purple);
+}
+
+/* ==========================================================================
+   TCL Lab Topbar Controls & Fullscreen Workspace Mode
+   ========================================================================== */
+.tcl-topbar-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.tcl-fullscreen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.tcl-fullscreen-btn:hover {
+  background: rgba(139, 92, 246, 0.26);
+  border-color: var(--accent-purple);
+  transform: translateY(-1px);
+}
+
+.tcl-fullscreen-btn.is-active {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(244, 63, 94, 0.55);
+  color: #fda4af;
+}
+
+[data-theme="light"] .tcl-fullscreen-btn {
+  color: #5b21b6;
+  background: rgba(124, 58, 237, 0.1);
+}
+
+[data-theme="light"] .tcl-fullscreen-btn.is-active {
+  color: #b91c1c;
+  background: rgba(220, 38, 38, 0.1);
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+body.tcl-fullscreen-open {
+  overflow: hidden !important;
+}
+
+body.tcl-fullscreen-open .page-scroll-controls,
+body.tcl-fullscreen-open .pwa-install-banner,
+body.tcl-fullscreen-open .navbar {
+  display: none !important;
+}
+
+#tcl-practice.tcl-fullscreen-active {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1150 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0.85rem 1.1rem !important;
+  background: var(--bg-core) !important;
+  border: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+#tcl-practice.tcl-fullscreen-active::before,
+#tcl-practice.tcl-fullscreen-active::after,
+#tcl-practice.tcl-fullscreen-active .section-header {
+  display: none !important;
+}
+
+#tcl-practice.tcl-fullscreen-active > .container {
+  max-width: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .auth-gated-host,
+#tcl-practice.tcl-fullscreen-active .auth-gate-blur-target {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-lab-topbar {
+  margin-bottom: 0.6rem !important;
+  padding: 0.6rem 0.95rem !important;
+  flex-shrink: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-snippet-bar {
+  margin-bottom: 0.7rem !important;
+  padding: 0.45rem 0.8rem !important;
+  flex-shrink: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-practice-layout {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  grid-template-columns: minmax(260px, 330px) minmax(0, 1fr) !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-challenges-panel {
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-challenge-list {
+  max-height: 45% !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-challenge-detail {
+  overflow-y: auto !important;
+  min-height: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-workstation-column {
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-workspace-tabs {
+  flex-shrink: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-workspace-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-workspace-body.view-split {
+  grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr) !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-terminal-pane,
+#tcl-practice.tcl-fullscreen-active .tcl-editor-pane {
+  min-height: 0 !important;
+  height: 100% !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-output-area {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-editor-wrap {
+  flex: 1 1 auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+}
+
+#tcl-practice.tcl-fullscreen-active .tcl-script-editor {
+  min-height: 0 !important;
+  height: 100% !important;
+  resize: none !important;
+}
+
+@media (max-width: 1024px) {
+  #tcl-practice.tcl-fullscreen-active {
+    overflow-y: auto !important;
+  }
+  #tcl-practice.tcl-fullscreen-active .tcl-practice-layout {
+    grid-template-columns: 1fr !important;
+    height: auto !important;
+  }
+  #tcl-practice.tcl-fullscreen-active .tcl-output-area {
+    min-height: 280px !important;
+  }
+  #tcl-practice.tcl-fullscreen-active .tcl-editor-wrap {
+    min-height: 240px !important;
   }
 }
 

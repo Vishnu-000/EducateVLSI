@@ -7207,6 +7207,7 @@ function initAuthSystem() {
       } catch (err) {
         console.warn('Sign out warning:', err);
       }
+      if (typeof setTclFullscreen === 'function') setTclFullscreen(false);
       state.currentUser = null;
       refreshAllProgressViews();
       showToast('Signed out. Protected sections and chapters are now locked.');
@@ -8954,7 +8955,55 @@ function initTclPracticeLab() {
     });
   });
 
+  // Fullscreen toggles for TCL Practice Lab
+  document.getElementById('tclFullscreenBtn')?.addEventListener('click', () => {
+    if (!requireAuth('Please sign in to use the TCL Terminal Practice Lab.')) return;
+    setTclFullscreen(!isTclFullscreenActive());
+  });
+  document.getElementById('tclPaneFullscreenBtn')?.addEventListener('click', () => {
+    if (!requireAuth('Please sign in to use the TCL Terminal Practice Lab.')) return;
+    setTclFullscreen(!isTclFullscreenActive());
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isTclFullscreenActive()) {
+      const authOpen = document.getElementById('authModalBackdrop')?.classList.contains('open');
+      const profileOpen = document.getElementById('profileModalBackdrop')?.classList.contains('open');
+      if (!authOpen && !profileOpen) {
+        setTclFullscreen(false);
+      }
+    }
+  });
+
   refreshTclLabUI();
+}
+
+function isTclFullscreenActive() {
+  return !!document.getElementById('tcl-practice')?.classList.contains('tcl-fullscreen-active');
+}
+
+function setTclFullscreen(active) {
+  const section = document.getElementById('tcl-practice');
+  const mainBtn = document.getElementById('tclFullscreenBtn');
+  const paneBtn = document.getElementById('tclPaneFullscreenBtn');
+  const labelEl = document.getElementById('tclFullscreenLabel');
+  if (!section) return;
+
+  const willEnable = !!active;
+  section.classList.toggle('tcl-fullscreen-active', willEnable);
+  document.body.classList.toggle('tcl-fullscreen-open', willEnable);
+
+  if (mainBtn) {
+    mainBtn.classList.toggle('is-active', willEnable);
+    mainBtn.setAttribute('aria-pressed', String(willEnable));
+    mainBtn.querySelector('.icon-expand')?.toggleAttribute('hidden', willEnable);
+    mainBtn.querySelector('.icon-compress')?.toggleAttribute('hidden', !willEnable);
+  }
+  if (labelEl) labelEl.textContent = willEnable ? 'Exit Fullscreen' : 'Fullscreen';
+  if (paneBtn) paneBtn.textContent = willEnable ? '⤫ Exit' : '⛶ Full';
+
+  if (willEnable) {
+    setTimeout(() => document.getElementById('tclReplInput')?.focus(), 80);
+  }
 }
 
 /* ==========================================================================
