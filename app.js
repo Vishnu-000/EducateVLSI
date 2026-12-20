@@ -6727,59 +6727,83 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function fallbackHashString(input) {
-  let h1 = 0xdeadbeef ^ input.length;
-  let h2 = 0x41c6ce57 ^ input.length;
-  for (let i = 0; i < input.length; i++) {
-    const ch = input.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return 'fb_' + (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
-}
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDs30ON4rHF5aCiQBD78HVSB9NiNJ98xcg",
+  authDomain: "educate-vlsi.firebaseapp.com",
+  projectId: "educate-vlsi",
+  storageBucket: "educate-vlsi.firebasestorage.app",
+  messagingSenderId: "362517903516",
+  appId: "1:362517903516:web:6a10e97824400935671559",
+  measurementId: "G-G3X2LJCPVD"
+};
 
-async function hashPassword(password, salt) {
-  const payload = `${salt}::${password}::EducateVLSI`;
-  try {
-    if (window.crypto && window.crypto.subtle && window.TextEncoder) {
-      const data = new TextEncoder().encode(payload);
-      const digest = await window.crypto.subtle.digest('SHA-256', data);
-      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-  } catch (err) {
-    // Fallback when SubtleCrypto is unavailable on insecure origins
-  }
-  return fallbackHashString(payload);
-}
+let fbAuth = null;
+let authPendingRole = null;
 
-function generateSalt() {
+function getUserRolesMap() {
   try {
-    if (window.crypto && window.crypto.getRandomValues) {
-      const bytes = new Uint8Array(12);
-      window.crypto.getRandomValues(bytes);
-      return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-  } catch (err) { /* ignore */ }
-  return Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
-
-function loadUsersMap() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || '{}');
-    return raw && typeof raw === 'object' ? raw : {};
-  } catch (err) {
+    return JSON.parse(localStorage.getItem('educatevlsi_user_roles') || '{}');
+  } catch {
     return {};
   }
 }
 
-function saveUsersMap(users) {
-  localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+function setUserRole(uid, role) {
+  if (!uid || !role) return;
+  const map = getUserRolesMap();
+  map[uid] = role;
+  localStorage.setItem('educatevlsi_user_roles', JSON.stringify(map));
 }
 
-function getUserDataKey(email) {
-  return `educatevlsi_user_data_${String(email || '').trim().toLowerCase()}`;
+function getUserRole(uid) {
+  if (!uid) return 'Physical Design Engineer';
+  const map = getUserRolesMap();
+  return map[uid] || 'Physical Design Engineer';
+}
+
+function getUserDataKey(uidOrEmail) {
+  return `educatevlsi_user_data_${String(uidOrEmail || '').trim().toLowerCase()}`;
+}
+
+function formatFirebaseAuthError(err) {
+  const code = (err && err.code) || '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email or password. Please check your credentials or use Google Sign-In.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Please switch to "Sign In".';
+    case 'auth/weak-password':
+      return 'Password should be at least 6 characters long.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many failed attempts. Please wait a moment and try again.';
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in popup was closed before completing.';
+    case 'auth/popup-blocked':
+      return 'Popup was blocked by the browser. Redirecting to Google Sign-In...';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized in Firebase Authentication Settings → Authorized domains.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your internet connection and try again.';
+    default:
+      return (err && err.message) ? err.message.replace(/^Firebase:\s*/i, '') : 'Authentication failed. Please try again.';
+  }
+}
+
+function mapFirebaseUser(fbUser) {
+  if (!fbUser) return null;
+  const name = fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Engineer');
+  return {
+    uid: fbUser.uid,
+    name,
+    email: fbUser.email || '',
+    photoURL: fbUser.photoURL || '',
+    role: getUserRole(fbUser.uid),
+    createdAt: fbUser.metadata && fbUser.metadata.creationTime ? fbUser.metadata.creationTime : new Date().toISOString()
+  };
 }
 
 function captureCurrentProgressSnapshot() {
@@ -6811,8 +6835,11 @@ function applyProgressSnapshot(snapshot) {
 function persistActiveUserProgress() {
   localStorage.setItem('educatevlsi_tcl_solved', JSON.stringify([...state.tclSolvedIds]));
   localStorage.setItem('educatevlsi_tcl_scripts', JSON.stringify(state.tclSavedScripts));
-  if (state.currentUser && state.currentUser.email) {
-    localStorage.setItem(getUserDataKey(state.currentUser.email), JSON.stringify(captureCurrentProgressSnapshot()));
+  if (state.currentUser) {
+    const key = state.currentUser.uid || state.currentUser.email;
+    if (key) {
+      localStorage.setItem(getUserDataKey(key), JSON.stringify(captureCurrentProgressSnapshot()));
+    }
   }
 }
 
@@ -6829,62 +6856,71 @@ function refreshAllProgressViews() {
   applyAuthGates();
 }
 
-function loadSession() {
+function initFirebaseAuth() {
+  if (typeof window.firebase === 'undefined' || !window.firebase.auth) {
+    console.warn('Firebase Auth SDK not loaded.');
+    return null;
+  }
   try {
-    const raw = localStorage.getItem(AUTH_SESSION_KEY) || sessionStorage.getItem(AUTH_SESSION_KEY);
-    if (!raw) return null;
-    const session = JSON.parse(raw);
-    if (!session || !session.email) return null;
-    const users = loadUsersMap();
-    const user = users[session.email.toLowerCase()];
-    return user || null;
+    if (!window.firebase.apps || window.firebase.apps.length === 0) {
+      window.firebase.initializeApp(FIREBASE_CONFIG);
+    }
+    return window.firebase.auth();
   } catch (err) {
+    console.error('Firebase init error:', err);
     return null;
   }
 }
 
-function saveSession(email, remember) {
-  const payload = JSON.stringify({ email: email.toLowerCase(), signedInAt: new Date().toISOString() });
-  localStorage.removeItem(AUTH_SESSION_KEY);
-  sessionStorage.removeItem(AUTH_SESSION_KEY);
-  if (remember) {
-    localStorage.setItem(AUTH_SESSION_KEY, payload);
-  } else {
-    sessionStorage.setItem(AUTH_SESSION_KEY, payload);
-  }
-}
-
-function clearSession() {
-  localStorage.removeItem(AUTH_SESSION_KEY);
-  sessionStorage.removeItem(AUTH_SESSION_KEY);
-}
-
-function purgeLegacyDemoAccount() {
-  const legacyEmail = 'demo' + '@educatevlsi.com';
-  const users = loadUsersMap();
-  if (users[legacyEmail]) {
-    delete users[legacyEmail];
-    saveUsersMap(users);
-  }
-  localStorage.removeItem(getUserDataKey(legacyEmail));
-  if (state.currentUser && state.currentUser.email === legacyEmail) {
-    clearSession();
-    state.currentUser = null;
-  }
+function setAuthButtonsBusy(isBusy, labelText) {
+  const gBtn = document.getElementById('googleSignInBtn');
+  const gLbl = document.getElementById('googleSignInBtnLabel');
+  const lBtn = document.getElementById('loginSubmitBtn');
+  const rBtn = document.querySelector('#registerForm .auth-submit-btn');
+  if (gBtn) gBtn.disabled = isBusy;
+  if (lBtn) lBtn.disabled = isBusy;
+  if (rBtn) rBtn.disabled = isBusy;
+  if (gLbl && labelText) gLbl.textContent = labelText;
+  if (!isBusy && gLbl) gLbl.textContent = 'Continue with Google';
 }
 
 function initAuthSystem() {
-  const activeUser = loadSession();
-  if (activeUser) {
-    state.currentUser = activeUser;
-    try {
-      const savedData = JSON.parse(localStorage.getItem(getUserDataKey(activeUser.email)) || 'null');
-      if (savedData) applyProgressSnapshot(savedData);
-    } catch (err) { /* keep current */ }
-  }
+  // Clean up any legacy local demo account data from older builds
+  localStorage.removeItem(AUTH_SESSION_KEY);
+  sessionStorage.removeItem(AUTH_SESSION_KEY);
 
-  purgeLegacyDemoAccount();
+  fbAuth = initFirebaseAuth();
   updateAuthUI();
+
+  if (fbAuth) {
+    fbAuth.onAuthStateChanged((fbUser) => {
+      if (fbUser) {
+        if (authPendingRole) {
+          setUserRole(fbUser.uid, authPendingRole);
+          authPendingRole = null;
+        }
+        const mapped = mapFirebaseUser(fbUser);
+        const wasSignedOut = !state.currentUser;
+        state.currentUser = mapped;
+        try {
+          const savedRaw = localStorage.getItem(getUserDataKey(mapped.uid));
+          if (savedRaw) {
+            applyProgressSnapshot(JSON.parse(savedRaw));
+          } else {
+            localStorage.setItem(getUserDataKey(mapped.uid), JSON.stringify(captureCurrentProgressSnapshot()));
+          }
+        } catch { /* ignore */ }
+        closeAuthModal();
+        refreshAllProgressViews();
+        if (wasSignedOut && document.getElementById('authModalBackdrop')) {
+          showToast(`Welcome, ${mapped.name}!`);
+        }
+      } else {
+        state.currentUser = null;
+        refreshAllProgressViews();
+      }
+    });
+  }
 
   // Trigger buttons
   const navAuthBtn = document.getElementById('navAuthBtn');
@@ -6953,13 +6989,74 @@ function initAuthSystem() {
     });
   });
 
-  // Login Form
+  // Google Sign-In
+  const googleBtn = document.getElementById('googleSignInBtn');
+  if (googleBtn) {
+    googleBtn.addEventListener('click', async () => {
+      hideAuthError();
+      if (!fbAuth) {
+        showAuthError('Firebase Authentication is still loading or blocked. Please refresh and try again.');
+        return;
+      }
+      setAuthButtonsBusy(true, 'Connecting to Google...');
+      try {
+        const provider = new window.firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        await fbAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL);
+        await fbAuth.signInWithPopup(provider);
+      } catch (err) {
+        if (err && err.code === 'auth/popup-blocked') {
+          try {
+            const provider = new window.firebase.auth.GoogleAuthProvider();
+            await fbAuth.signInWithRedirect(provider);
+            return;
+          } catch (rErr) {
+            showAuthError(formatFirebaseAuthError(rErr));
+          }
+        } else {
+          showAuthError(formatFirebaseAuthError(err));
+        }
+      } finally {
+        setAuthButtonsBusy(false);
+      }
+    });
+  }
+
+  // Forgot Password
+  const forgotBtn = document.getElementById('forgotPasswordBtn');
+  if (forgotBtn) {
+    forgotBtn.addEventListener('click', async () => {
+      hideAuthError();
+      if (!fbAuth) {
+        showAuthError('Firebase Authentication is unavailable. Please refresh.');
+        return;
+      }
+      const email = (document.getElementById('loginEmail')?.value || '').trim();
+      if (!email) {
+        showAuthError('Enter your email address above first, then click "Forgot password?".');
+        document.getElementById('loginEmail')?.focus();
+        return;
+      }
+      try {
+        await fbAuth.sendPasswordResetEmail(email);
+        showAuthMessage(`Password reset link sent to ${email}. Check your inbox (and spam folder).`, 'success');
+      } catch (err) {
+        showAuthError(formatFirebaseAuthError(err));
+      }
+    });
+  }
+
+  // Email/Password Login Form
   const loginForm = document.getElementById('loginForm');
   if (loginForm) {
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       hideAuthError();
-      const email = (document.getElementById('loginEmail')?.value || '').trim().toLowerCase();
+      if (!fbAuth) {
+        showAuthError('Firebase Authentication is unavailable. Please check your connection and refresh.');
+        return;
+      }
+      const email = (document.getElementById('loginEmail')?.value || '').trim();
       const password = document.getElementById('loginPassword')?.value || '';
       const remember = !!document.getElementById('loginRemember')?.checked;
 
@@ -6968,34 +7065,36 @@ function initAuthSystem() {
         return;
       }
 
-      const users = loadUsersMap();
-      const user = users[email];
-      if (!user) {
-        showAuthError('No account found with this email. Switch to "Create Account" to register.');
-        return;
+      setAuthButtonsBusy(true);
+      try {
+        const persistence = remember
+          ? window.firebase.auth.Auth.Persistence.LOCAL
+          : window.firebase.auth.Auth.Persistence.SESSION;
+        await fbAuth.setPersistence(persistence);
+        await fbAuth.signInWithEmailAndPassword(email, password);
+        loginForm.reset();
+        const rememberBox = document.getElementById('loginRemember');
+        if (rememberBox) rememberBox.checked = true;
+      } catch (err) {
+        showAuthError(formatFirebaseAuthError(err));
+      } finally {
+        setAuthButtonsBusy(false);
       }
-
-      const computedHash = await hashPassword(password, user.salt);
-      if (computedHash !== user.passwordHash) {
-        showAuthError('Incorrect password. Please try again.');
-        return;
-      }
-
-      completeSignIn(user, remember);
-      loginForm.reset();
-      const rememberBox = document.getElementById('loginRemember');
-      if (rememberBox) rememberBox.checked = true;
     });
   }
 
-  // Register Form
+  // Email/Password Register Form
   const regForm = document.getElementById('registerForm');
   if (regForm) {
     regForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       hideAuthError();
+      if (!fbAuth) {
+        showAuthError('Firebase Authentication is unavailable. Please check your connection and refresh.');
+        return;
+      }
       const name = (document.getElementById('regName')?.value || '').trim();
-      const email = (document.getElementById('regEmail')?.value || '').trim().toLowerCase();
+      const email = (document.getElementById('regEmail')?.value || '').trim();
       const role = document.getElementById('regRole')?.value || 'Physical Design Engineer';
       const password = document.getElementById('regPassword')?.value || '';
       const confirm = document.getElementById('regPasswordConfirm')?.value || '';
@@ -7017,38 +7116,35 @@ function initAuthSystem() {
         return;
       }
 
-      const users = loadUsersMap();
-      if (users[email]) {
-        showAuthError('An account with this email already exists. Please sign in instead.');
-        return;
+      setAuthButtonsBusy(true);
+      authPendingRole = role;
+      try {
+        await fbAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL);
+        const cred = await fbAuth.createUserWithEmailAndPassword(email, password);
+        if (cred.user) {
+          await cred.user.updateProfile({ displayName: name });
+          setUserRole(cred.user.uid, role);
+          state.currentUser = mapFirebaseUser(cred.user);
+          localStorage.setItem(getUserDataKey(cred.user.uid), JSON.stringify(captureCurrentProgressSnapshot()));
+          updateAuthUI();
+        }
+        regForm.reset();
+        closeAuthModal();
+        refreshAllProgressViews();
+        showToast(`Account created! Welcome, ${name} 🎉`);
+      } catch (err) {
+        authPendingRole = null;
+        showAuthError(formatFirebaseAuthError(err));
+      } finally {
+        setAuthButtonsBusy(false);
       }
-
-      const salt = generateSalt();
-      const passwordHash = await hashPassword(password, salt);
-      const newUser = {
-        name,
-        email,
-        role,
-        salt,
-        passwordHash,
-        createdAt: new Date().toISOString()
-      };
-      users[email] = newUser;
-      saveUsersMap(users);
-
-      // Carry forward existing guest progress into the brand-new account
-      localStorage.setItem(getUserDataKey(email), JSON.stringify(captureCurrentProgressSnapshot()));
-
-      completeSignIn(newUser, true);
-      regForm.reset();
-      showToast(`Account created! Welcome, ${name} 🎉`);
     });
   }
 
   // Profile Update Form
   const profForm = document.getElementById('profileUpdateForm');
   if (profForm) {
-    profForm.addEventListener('submit', (e) => {
+    profForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.currentUser) return;
       const newName = (document.getElementById('profEditName')?.value || '').trim();
@@ -7057,17 +7153,19 @@ function initAuthSystem() {
         showToast('Display name must be at least 2 characters.');
         return;
       }
-      const users = loadUsersMap();
-      const key = state.currentUser.email.toLowerCase();
-      if (users[key]) {
-        users[key].name = newName;
-        users[key].role = newRole;
-        saveUsersMap(users);
-        state.currentUser = users[key];
+      try {
+        if (fbAuth && fbAuth.currentUser) {
+          await fbAuth.currentUser.updateProfile({ displayName: newName });
+        }
+        setUserRole(state.currentUser.uid, newRole);
+        state.currentUser.name = newName;
+        state.currentUser.role = newRole;
+        updateAuthUI();
+        populateProfileModal();
+        showToast('Profile updated successfully.');
+      } catch (err) {
+        showToast(formatFirebaseAuthError(err));
       }
-      updateAuthUI();
-      populateProfileModal();
-      showToast('Profile updated successfully.');
     });
   }
 
@@ -7089,7 +7187,7 @@ function initAuthSystem() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `educatevlsi-progress-${state.currentUser.email.split('@')[0]}.json`;
+      a.download = `educatevlsi-progress-${(state.currentUser.email || 'user').split('@')[0]}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast('Progress exported as JSON.');
@@ -7099,37 +7197,20 @@ function initAuthSystem() {
   // Logout
   const logoutBtn = document.getElementById('profileLogoutBtn');
   if (logoutBtn) {
-    logoutBtn.addEventListener('click', () => {
+    logoutBtn.addEventListener('click', async () => {
       if (state.currentUser) persistActiveUserProgress();
-      clearSession();
-      state.currentUser = null;
       closeProfileModal();
       if (typeof closeLessonModal === 'function') closeLessonModal();
+      try {
+        if (fbAuth) await fbAuth.signOut();
+      } catch (err) {
+        console.warn('Sign out warning:', err);
+      }
+      state.currentUser = null;
       refreshAllProgressViews();
       showToast('Signed out. Protected sections and chapters are now locked.');
     });
   }
-}
-
-function completeSignIn(user, remember) {
-  state.currentUser = user;
-  saveSession(user.email, remember);
-
-  // Restore saved per-user progress if present; otherwise seed with current snapshot
-  try {
-    const rawSaved = localStorage.getItem(getUserDataKey(user.email));
-    if (rawSaved) {
-      applyProgressSnapshot(JSON.parse(rawSaved));
-    } else {
-      localStorage.setItem(getUserDataKey(user.email), JSON.stringify(captureCurrentProgressSnapshot()));
-    }
-  } catch (err) {
-    localStorage.setItem(getUserDataKey(user.email), JSON.stringify(captureCurrentProgressSnapshot()));
-  }
-
-  closeAuthModal();
-  refreshAllProgressViews();
-  showToast(`Welcome back, ${user.name}!`);
 }
 
 function openAuthModal(tab = 'login') {
@@ -7181,17 +7262,23 @@ function switchAuthTab(tab) {
   if (title) title.textContent = isLogin ? 'Sign In to Your Workstation' : 'Create Your EducateVLSI Account';
 }
 
-function showAuthError(msg) {
+function showAuthMessage(msg, type = 'error') {
   const alertEl = document.getElementById('authErrorAlert');
   if (!alertEl) return;
   alertEl.textContent = msg;
+  alertEl.classList.toggle('is-success', type === 'success');
   alertEl.hidden = false;
+}
+
+function showAuthError(msg) {
+  showAuthMessage(msg, 'error');
 }
 
 function hideAuthError() {
   const alertEl = document.getElementById('authErrorAlert');
   if (!alertEl) return;
   alertEl.hidden = true;
+  alertEl.classList.remove('is-success');
   alertEl.textContent = '';
 }
 
@@ -7223,7 +7310,14 @@ function populateProfileModal() {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
   };
-  setText('profileAvatarLg', getInitials(user.name));
+  const avatarEl = document.getElementById('profileAvatarLg');
+  if (avatarEl) {
+    if (user.photoURL) {
+      avatarEl.innerHTML = `<img src="${escapeHtml(user.photoURL)}" alt="${escapeHtml(user.name)}" class="profile-avatar-img" referrerpolicy="no-referrer">`;
+    } else {
+      avatarEl.textContent = getInitials(user.name);
+    }
+  }
   setText('profileModalTitle', user.name);
   setText('profileEmailDisplay', user.email);
   setText('profileRoleBadge', user.role || 'VLSI Engineer');
@@ -7256,7 +7350,10 @@ function updateAuthUI() {
     if (navAuthBtn) {
       navAuthBtn.classList.add('logged-in');
       navAuthBtn.title = `${state.currentUser.name} (${state.currentUser.email})`;
-      navAuthBtn.innerHTML = `<span class="nav-user-avatar">${escapeHtml(initials)}</span><span id="navAuthLabel">${escapeHtml(firstName)}</span>`;
+      const avatarHtml = state.currentUser.photoURL
+        ? `<img src="${escapeHtml(state.currentUser.photoURL)}" alt="" class="nav-user-avatar-img" referrerpolicy="no-referrer">`
+        : `<span class="nav-user-avatar">${escapeHtml(initials)}</span>`;
+      navAuthBtn.innerHTML = `${avatarHtml}<span id="navAuthLabel">${escapeHtml(firstName)}</span>`;
     }
     if (ribbonStatus) {
       ribbonStatus.innerHTML = `<span>Signed in: <button type="button" class="ribbon-auth-link" id="ribbonAuthTrigger">${escapeHtml(state.currentUser.name)}</button></span>`;
