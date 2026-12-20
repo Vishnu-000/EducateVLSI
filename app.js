@@ -871,26 +871,6 @@ const STUDY_VAULT_ITEMS = [
 
   // Master LMS Textbooks & Lab Manuals (PDFs)
   {
-    id: 'pdf-lms-pd',
-    category: 'lms_guides',
-    type: 'pdf',
-    badge: 'Comprehensive LMS',
-    title: 'Complete Physical Design Notes & Guide',
-    desc: 'Official 22.7 MB comprehensive training handbook covering every stage from synthesis handoff to tapeout signoff and DRC/LVS clean-up.',
-    file: 'study/LMS_PD_Notes.pdf',
-    meta: ['PDF 22.7 MB', 'Full ASIC Flow', 'Complete Notes']
-  },
-  {
-    id: 'pdf-icc-lab',
-    category: 'lms_guides',
-    type: 'pdf',
-    badge: 'EDA Lab Manual',
-    title: 'Synopsys IC Compiler (ICC) Lab Manual',
-    desc: 'Step-by-step practical lab exercises in Synopsys ICC shell: floorplanning, power grid creation, place_opt, clock_opt, and route_opt.',
-    file: 'study/LMS_ICC_Lab_Manual.pdf',
-    meta: ['PDF 5.3 MB', 'Synopsys ICC', 'Hands-On Labs']
-  },
-  {
     id: 'pdf-blueprint',
     category: 'lms_guides',
     type: 'pdf',
@@ -2060,6 +2040,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initKeyboardShortcuts();
   updateProgressTracker();
   initFooterStudyGates();
+  initPdfAuthGuard();
   applyAuthGates();
 });
 
@@ -2074,6 +2055,8 @@ function initNavigation() {
   const mobileBackdrop = document.getElementById('mobileNavBackdrop');
   const mainNavbar = document.querySelector('.navbar');
   const navContainer = document.querySelector('.nav-container');
+  const navbarSpacer = document.getElementById('navbarSpacer');
+  const ribbonEl = document.getElementById('vlsiWorkstationBar');
 
   function closeMobileNav() {
     if (navMenu) navMenu.classList.remove('open');
@@ -2151,10 +2134,20 @@ function initNavigation() {
 
   function handleNavbarAndScrollspy() {
     const scrollPos = window.scrollY || window.pageYOffset;
-    const isScrolled = scrollPos > 60;
-    
-    // Toggle compact tiny nav container
-    if (mainNavbar) mainNavbar.classList.toggle('scrolled', isScrolled);
+    const ribbonHeight = ribbonEl ? ribbonEl.offsetHeight : 36;
+    const isScrolled = scrollPos > Math.max(ribbonHeight, 36);
+
+    // Toggle fixed compact tiny nav container so it is always visible on scroll
+    if (mainNavbar) {
+      if (isScrolled && !mainNavbar.classList.contains('scrolled') && navbarSpacer) {
+        navbarSpacer.style.height = `${mainNavbar.offsetHeight || 72}px`;
+        navbarSpacer.classList.add('active');
+      } else if (!isScrolled && navbarSpacer) {
+        navbarSpacer.classList.remove('active');
+        navbarSpacer.style.height = '';
+      }
+      mainNavbar.classList.toggle('scrolled', isScrolled);
+    }
     if (navContainer) navContainer.classList.toggle('tiny', isScrolled);
 
     // Scrollspy active highlight
@@ -6600,7 +6593,7 @@ const AUTH_USERS_KEY = 'educatevlsi_users';
 const AUTH_SESSION_KEY = 'educatevlsi_session';
 const FREE_PREVIEW_LESSON_IDS = new Set(['ece-pn', 'ece-mosfet']);
 const FREE_PREVIEW_STUDY_IDS = new Set(['day-1']);
-const PIN_LOCKED_FILES = new Set(['study/LMS_ICC_Lab_Manual.pdf', 'study/LMS_PD_Notes.pdf']);
+const PIN_LOCKED_FILES = new Set();
 
 const AUTH_GATED_SECTIONS = [
   { selector: '#siliconStudioWrap', label: 'Interactive Silicon Studio', desc: 'Sign in to run the live CMOS, STA, MOSFET, ASIC flow, and stick-layout simulators.' },
@@ -6610,7 +6603,8 @@ const AUTH_GATED_SECTIONS = [
   { selector: '#tcl-generator .container', label: 'TCL Script Generator', desc: 'Sign in to customize and export production-ready Synopsys/Cadence TCL scripts.' },
   { selector: '#tcl-practice .container', label: 'TCL Terminal Practice Lab', desc: 'Sign in to use the interactive TCL shell, script editor, and guided VLSI challenges.' },
   { selector: '#checklists .container', label: 'Stage Gate Checklists', desc: 'Sign in to track and save your tapeout signoff verification progress.' },
-  { selector: '#terminal .container', label: 'Synopsys ICC2 Command Terminal', desc: 'Sign in to unlock and copy the interactive EDA command cheatsheet.' }
+  { selector: '#terminal .container', label: 'Synopsys ICC2 Command Terminal', desc: 'Sign in to unlock and copy the interactive EDA command cheatsheet.' },
+  { selector: '#resources .container', label: 'Guides & Study Collateral', desc: 'Sign in to preview and download PDF roadmaps, handbooks, and infographics.' }
 ];
 
 function requireAuth(message) {
@@ -6691,16 +6685,30 @@ function applyAuthGates() {
 }
 
 function initFooterStudyGates() {
-  document.querySelectorAll('footer a[href^="study/"]').forEach(link => {
+  document.querySelectorAll('footer a[href^="study/"], footer a[href^="assets/docs/"]').forEach(link => {
     link.addEventListener('click', (e) => {
       const href = link.getAttribute('href') || '';
       if (href === 'study/day1_cmos_foundations.html') return; // free preview
       if (!state.currentUser) {
         e.preventDefault();
-        requireAuth('Sign in to access full Study Vault labs and manuals.');
+        requireAuth('Sign in to access full Study Vault labs and PDF manuals.');
       }
     });
   });
+}
+
+function initPdfAuthGuard() {
+  // Capture-phase global guard ensuring zero PDF links open from the UI while signed out
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a[href]');
+    if (!link) return;
+    const href = (link.getAttribute('href') || '').toLowerCase();
+    if (href.includes('.pdf') && !state.currentUser) {
+      e.preventDefault();
+      e.stopPropagation();
+      requireAuth('Please sign in or create an account to open or download PDF manuals.');
+    }
+  }, true);
 }
 
 function escapeHtml(str) {

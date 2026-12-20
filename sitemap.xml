@@ -62,18 +62,6 @@
 
   <!-- Master Training PDFs & Reference Documents -->
   <url>
-    <loc>https://vishnu-000.github.io/EducateVLSI/study/LMS_PD_Notes.pdf</loc>
-    <lastmod>2026-10-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.70</priority>
-  </url>
-  <url>
-    <loc>https://vishnu-000.github.io/EducateVLSI/study/LMS_ICC_Lab_Manual.pdf</loc>
-    <lastmod>2026-10-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.70</priority>
-  </url>
-  <url>
     <loc>https://vishnu-000.github.io/EducateVLSI/study/Blueprint_to_Silicon.pdf</loc>
     <lastmod>2026-10-27</lastmod>
     <changefreq>monthly</changefreq>

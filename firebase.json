@@ -4,11 +4,23 @@
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "study/LMS_ICC_Lab_Manual.pdf",
+      "study/LMS_PD_Notes.pdf",
+      "assets/docs/The_Odoo_Blueprint.pdf"
     ],
     "headers": [
       {
-        "source": "**/*.@(js|css|png|jpg|jpeg|svg|webp|pdf|mp4)",
+        "source": "**/*.pdf",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(js|css|png|jpg|jpeg|svg|webp|mp4)",
         "headers": [
           {
             "key": "Cache-Control",
