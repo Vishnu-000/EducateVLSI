@@ -3,8 +3,10 @@
 [![Platform](https://img.shields.io/badge/Platform-EducateVLSI-00f2fe?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@EducateVLSI)
 [![Tech Stack](https://img.shields.io/badge/Tech-HTML5%20%7C%20Vanilla%20CSS%20%7C%20ES6%20JS-8b5cf6?style=for-the-badge)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![Design](https://img.shields.io/badge/Design-Semiconductor%20Obsidian%20UI-10b981?style=for-the-badge)](#aesthetics--design-system)
-[![Status](https://img.shields.io/badge/Status-Phase%207%20Complete-cyan?style=for-the-badge)](PROGRESS.md)
+[![Status](https://img.shields.io/badge/Status-Phase%208%20Complete-cyan?style=for-the-badge)](PROGRESS.md)
 [![Live Site](https://img.shields.io/badge/Firebase%20Hosting-educate--vlsi.web.app-orange?style=for-the-badge&logo=firebase)](https://educate-vlsi.web.app)
+[![Auth](https://img.shields.io/badge/Auth-Firebase%20%28Google%20%26%20Email%29-4285F4?style=for-the-badge&logo=firebase&logoColor=white)](#firebase-authentication--content-gating)
+[![PWA](https://img.shields.io/badge/PWA-Installable%20Web%20App-10b981?style=for-the-badge)](#progressive-web-app-pwa--install-support)
 [![Silicon Studio](https://img.shields.io/badge/Silicon%20Studio-5%20Interactive%20GUIs-00f2fe?style=for-the-badge)](#silicon-interactive-studio--gui-lab)
 [![Curriculum](https://img.shields.io/badge/Curriculum-25%20Modules%20%7C%20125%20Study%20Tabs-10b981?style=for-the-badge)](#learn-academy-ece-to-vlsi-pd-curriculum)
 
@@ -18,16 +20,19 @@ Official open-source engineering workstation and learning platform for **[Educat
 3. [Silicon Interactive Studio & GUI Lab (5 Live Simulators)](#silicon-interactive-studio--gui-lab)
 4. ['LEARN' Academy & 5-Dimension Study Engine (25 Lessons, 125 Tabs)](#learn-academy-ece-to-vlsi-pd-curriculum)
 5. [Mobile UI/UX Architecture & Responsive Engineering](#mobile-uiux-architecture--responsive-engineering)
-6. [Silicon Study Vault & Reference Library (27 Assets)](#silicon-study-vault--reference-library)
+6. [Silicon Study Vault & Reference Library (25 Assets)](#silicon-study-vault--reference-library)
 7. [12 Live Physical Design Calculation Engines](#12-live-physical-design-calculation-engines)
 8. [EDA Debug Center & 10-Point Priority Playbook](#eda-debug-center--10-point-priority-playbook)
 9. [Production-Grade TCL Generator](#production-grade-tcl-generator)
-10. [Tapeout Signoff Checklists](#tapeout-signoff-checklists)
-11. [74+ ASIC & PD Interview Flashcards](#74-asic--pd-interview-flashcards)
-12. [SEO Architecture, Schema.org & Sitemap](#seo-architecture-schemaorg--sitemap)
-13. [Aesthetics, Premium Warm Theming & Ergonomics](#aesthetics--design-system)
-14. [Getting Started & Local Execution](#getting-started--local-execution)
-15. [Hosting & Deployment Guide](#hosting--deployment-guide)
+10. [TCL Terminal Practice Lab (Live Shell & Fullscreen)](#tcl-terminal-practice-lab)
+11. [Firebase Authentication & Content Gating](#firebase-authentication--content-gating)
+12. [Progressive Web App (PWA) & Install Support](#progressive-web-app-pwa--install-support)
+13. [Tapeout Signoff Checklists](#tapeout-signoff-checklists)
+14. [74+ ASIC & PD Interview Flashcards](#74-asic--pd-interview-flashcards)
+15. [SEO Architecture, Schema.org & Sitemap](#seo-architecture-schemaorg--sitemap)
+16. [Aesthetics, Premium Warm Theming & Ergonomics](#aesthetics--design-system)
+17. [Getting Started & Local Execution](#getting-started--local-execution)
+18. [Hosting & Deployment Guide](#hosting--deployment-guide)
 
 ---
 
@@ -54,8 +59,11 @@ Modern semiconductor design demands an interdisciplinary mastery spanning transi
 | **'LEARN' Academy** | 6-track, 25-lesson comprehensive curriculum | 125 study tabs: Core Theory, Governing Formulas & SI Units, Interactive Studio bridges, PD Practitioner Tips with TCL recipes, and Tier-1 Q&A |
 | **Mobile UI/UX System** | Touch-optimized responsive interface | App-native bottom sheets (94vh), backdrop blur overlay with body scroll locking, fluid clamp typography, and non-overlapping telemetry strip |
 | **Top Workstation Ribbon** | Real-time EDA status telemetry | Displays active PDK (`TSMC N7 / SkyWater 130nm`), timing corners (`ss_0.72v_125c_rcworst`), and shell readiness |
-| **Silicon Study Vault** | Complete engineering resource hub | 27 live assets: 5-Day Foundations labs, 3 PD Mentorship masterclasses, 3 Phase-2 modules, ICC lab manuals, LMS notes & video toolkits |
-| **Ergonomic Reading & UI** | Premium Warm Paper & Obsidian Modes | Unbleached ivory paper (`#f8f5ee`), dark obsidian (`#18181b`), KaTeX mathematical equations with 1-click copy, tiny sticky nav, floating scroll controls |
+| **Silicon Study Vault** | Complete engineering resource hub | 25 online assets: 5-Day Foundations labs, 3 PD Mentorship masterclasses, 3 Phase-2 modules, 12 LMS guides/handbooks & 2 video toolkits |
+| **TCL Practice Lab** | Interactive shell, editor & challenges | Safe client-side TCL 8.6 interpreter, mock `top_riscv_core` EDA commands, `tclsh`/`icc2_shell` modes, 8 validated challenges, saved scripts, top-level nav link & Fullscreen mode |
+| **Firebase Auth & Gating** | Real Google & Email/Password accounts | Firebase Auth v10, password reset, profile photo & dashboard, per-account progress export; free preview of first 2 chapters & Day 1 lab, rest gated behind Sign In |
+| **PWA Web App** | Installable on laptop & mobile | `manifest.json`, `sw.js`, PNG app icons (`180`/`192`/`512`/maskable), auto install prompt banner for new visitors & iOS Add-to-Home-Screen guide |
+| **Ergonomic Reading & UI** | Premium Warm Paper & Obsidian Modes | Unbleached ivory paper (`#f8f5ee`), dark obsidian (`#18181b`), KaTeX equations with 1-click copy, always-pinned compact fixed navbar on scroll, single-line brand header, floating scroll controls |
 | **12 PD Calculators** | 12 live mathematical engines | Dynamic power, core util, setup/hold slack, clock skew, Elmore delay, EM, IR drop, uncertainty budget, wire RC, decap sizing & crosstalk |
 | **Debug Center** | 12-stage EDA troubleshooter & triage | 10-point prioritized violation hierarchy, root cause analysis, and fixes for Innovus, ICC2, Voltus, Calibre & PrimeTime |
 | **Interview Flashcards** | 74 high-yield flashcard deck | 3D tactile card flip, category filtering, search, keyboard shortcuts (`Space`, `←`, `→`, `M`), mastery tracking |
@@ -180,7 +188,7 @@ The workstation has been meticulously re-engineered for mobile viewports (320px 
 
 ## Silicon Study Vault & Reference Library
 
-Hosted inside [`study/`](study/), the platform serves 27 production-grade educational assets:
+Hosted inside [`study/`](study/), the online catalog serves 25 educational assets *(note: `LMS_ICC_Lab_Manual.pdf` and `LMS_PD_Notes.pdf` are excluded from online hosting via `firebase.json` `hosting.ignore` and kept AES-256 encrypted locally)*:
 
 ### 1. 5-Day Foundation Masterclass (Interactive HTML Modules)
 - **Day 1: Semiconductor Physics, CMOS & Logic Gates** (`study/day1_cmos_foundations.html`): Silicon lattice, doping, MOSFET $V_{TH}$ & 3 operating regions, CMOS inverter VTC, noise margins, standard gates, and 10-Q quiz.
@@ -200,8 +208,6 @@ Hosted inside [`study/`](study/), the platform serves 27 production-grade educat
 - **Phase 2 · Part 3: CTS, Routing, STA & Signoff** (`study/Phase2_Part3_CTS_Routing_STA_Signoff.html`): Clock Tree Synthesis skew/latency, routing metal stackup (M1–M9), global vs detailed routing, real PrimeTime STA reports, signoff checklist.
 
 ### 4. Master LMS Textbooks, Lab Manuals & Handbooks (PDFs)
-- **Synopsys IC Compiler (ICC) Lab Manual** (`study/LMS_ICC_Lab_Manual.pdf` — 5.3 MB): Step-by-step practical lab exercises in Synopsys ICC shell.
-- **Complete Physical Design Notes** (`study/LMS_PD_Notes.pdf` — 22.7 MB): Official 22.7 MB comprehensive training handbook from netlist to tapeout.
 - **Blueprint to Silicon Masterclass Guide** (`study/Blueprint_to_Silicon.pdf` — 14.6 MB): Architecture, RTL, synthesis, and foundry flow.
 - **Floorplan Design Inputs & Constraints** (`study/LMS_Input_Files_FloorPlan.pdf` — 4.9 MB): IO pin ordering, macro halo spacing, and PG grid sizing.
 - **Digital Design — Combinational Logic** (`study/DigitalDesign-CombinationalLogic.pdf` — 3.3 MB): Adders, multipliers, and ALU datapaths.
@@ -295,6 +301,36 @@ The workstation features a dual-theme, publication-grade design system engineere
   * Global keyboard shortcut support for <kbd>PageUp</kbd> and <kbd>PageDown</kbd> navigation.
 * **Section Ending Margin Divider Lines**:
   * Elegant multi-tone gradient horizontal rule (`.section-spacer::after`) accented by a centered silicon diamond jewel (`◆`).
+
+---
+
+## TCL Terminal Practice Lab
+
+Accessible directly from the top-level **`TCL Lab`** navigation link (`#tcl-practice`) or **EDA Tools → TCL Terminal Practice**:
+- **Safe Client-Side TCL 8.6 Interpreter** (zero `eval()` / `new Function()`, loop-iteration & recursion guards): `puts`, `set`, `unset`, `append`, `incr`, `global`, safe recursive-descent `expr` evaluator, `if`/`elseif`/`else`, `for`, `while`, `foreach`, `proc`, `return`, `break`, `continue`, `catch`, `info`, `list`/`llength`/`lindex`/`lrange`/`lappend`/`lsearch`/`lsort`/`join`/`split`, `string` subcommands, `format`, `regexp`, `regsub`, `dict`, and `array`.
+- **Mock Synopsys ICC2 / PrimeTime Design (`top_riscv_core`)**: 13 cells (including 2 SRAM macros), 11 nets, and 9 ports supporting `get_cells`, `get_nets`, `get_ports`, `sizeof_collection`, `foreach_in_collection`, `get_attribute`, `create_clock`, `set_input_delay`, `set_output_delay`, `report_timing`, `report_area`, `report_power`, and `check_design`.
+- **Workspace Features**: Split View / Terminal Only / Script Editor tabs, `tclsh %` / `icc2_shell >` prompt switcher, command history (`↑`/`↓`), quick-insert snippet chips, line-numbered editor (`Ctrl+Enter` to run, `Tab` indent), per-account script saving, `.tcl` download, and **viewport Fullscreen mode** (`#tclFullscreenBtn` / `⛶ Full`, `Escape` to exit).
+- **8 Guided Validated Challenges**: `Hello Silicon`, `Setup Slack Math`, `Metal Layer List`, `Filter Clock Nets`, `Write proc calc_fmax`, `Loop & Sum Delay`, `Count Design Cells`, and `Violating Cell Triage`.
+
+---
+
+## Firebase Authentication & Content Gating
+
+- **Firebase Auth (`educate-vlsi`, SDK v10 compat)**: Supports **Continue with Google** (`signInWithPopup` with `signInWithRedirect` fallback), **Email/Password Sign In & Sign Up**, **Forgot Password** (`sendPasswordResetEmail`), **Profile Dashboard** (avatar photo, display name & focus edit, progress metrics, JSON export), and **Sign Out**.
+- **Demo Account Removed**: Legacy local-only authentication and demo account login were completely removed.
+- **Access Gating**:
+  - **Free preview while signed out**: Browsing the full page, opening the first 2 `'LEARN'` Academy chapters (`ece-pn`, `ece-mosfet`), and launching the Day 1 lab (`day-1`).
+  - **Sign In required**: All remaining chapters, Study Vault resources, `#resources` collateral, Silicon Studio, Flashcards, 12 Calculators, Debug Center, TCL Script Generator, TCL Terminal Practice Lab, Checklists, and ICC2 Command Terminal (plus a capture-phase global guard blocking `.pdf` clicks while signed out).
+- **Security Note on Public Firebase Web API Keys**: The `apiKey` in `FIREBASE_CONFIG` is a public Firebase client identifier (not a private server secret). Restrict it by **HTTP referrer** (`educate-vlsi.web.app`, `educate-vlsi.firebaseapp.com`, `localhost`) and **API restrictions** in Google Cloud Console.
+
+---
+
+## Progressive Web App (PWA) & Install Support
+
+- **Web App Manifest** (`manifest.json`): `display: "standalone"`, app shortcuts (`LEARN Academy`, `TCL Practice Lab`, `Interview Flashcards`), and crisp square icons in `assets/icons/` (`180`, `192`, `512`, and `512-maskable`).
+- **Service Worker** (`sw.js`): Network-first caching for HTML/CSS/JS/manifest, cache-first for static icons/images, and explicit bypass for Firebase Auth, Google APIs, cross-origin CDNs, `.pdf`, and `.mp4`.
+- **No-Cache Headers**: `firebase.json` serves `**/*.pdf`, `sw.js`, and `manifest.json` with `Cache-Control: no-cache, must-revalidate`.
+- **Install Notification Banner**: Prompts new visitors via native `beforeinstallprompt` on Chromium/Android/Desktop, displays iOS Safari Share → Add to Home Screen instructions, respects 7-day dismissal, hides once installed, and provides a persistent footer **Install as Web App** button.
 
 ---
 

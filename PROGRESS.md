@@ -1,8 +1,8 @@
 # EducateVLSI — Project Implementation & Progress Tracker
 
 > **Document Purpose**: Real-time record of completed milestones, ongoing enhancements, architectural decisions, and feature backlog for the **EducateVLSI Silicon Academy & Physical Design Workstation**.  
-> **Last Updated**: October 30, 2026  
-> **Status**: **Phase 7 Complete — PD Mentorship Series Ingestion, Mathematical Callouts, Warm Light Theming & Ergonomic Navigation Controls**
+> **Last Updated**: December 21, 2026  
+> **Status**: **Phase 8 Complete — Firebase Auth (Google & Email), TCL Practice Lab (Fullscreen), Content Gating, PDF Protection, Odoo Removal & Full PWA Support**
 
 ---
 
@@ -10,11 +10,14 @@
 
 | Dimension | Target Metric | Current Status | Progress |
 | :--- | :--- | :--- | :---: |
+| **Firebase Auth & Gating** | Google + Email/Pass, Protected Labs | Real Firebase Auth v10 + Full Gating | `[██████████] 100%` |
+| **TCL Terminal Practice Lab** | Live Shell, EDA Mock, 8 Labs, Fullscreen | 8/8 Challenges + Nav Link + Fullscreen | `[██████████] 100%` |
+| **PWA Web App Support** | Manifest, SW, Icons, Install Banner | 100% Implemented & Live Verified | `[██████████] 100%` |
 | **Workstation Mobile UI/UX** | Fluid Grids, Bottom Sheets, Non-Overlap Chips | 100% Implemented & Tested | `[██████████] 100%` |
-| **Ergonomic Theming & Nav** | Warm Ivory Paper, Tiny Sticky Nav, Page Scroll | 100% Implemented & Tested | `[██████████] 100%` |
+| **Ergonomic Theming & Nav** | Warm Ivory Paper, Fixed Compact Nav, 1-Line Brand | 100% Implemented & Tested | `[██████████] 100%` |
 | **Silicon Studio Interactive GUI** | 5 Analytical EDA & Physics Simulators | 5/5 Live Simulators | `[██████████] 100%` |
 | **Firebase Cloud Hosting** | Google Global Edge CDN Deploy | 100% Live: `educate-vlsi.web.app` | `[██████████] 100%` |
-| **Silicon Study Vault** | 27 Ingested Course Assets (`Study/`) | 27/27 Assets Live & Linked | `[██████████] 100%` |
+| **Silicon Study Vault** | 25 Online Assets (`LMS_ICC` & `LMS_PD` offline) | 25/25 Online Assets Linked | `[██████████] 100%` |
 | **'LEARN' Academy & Studio** | 6 Tracks, 25 Lessons, 125 Study Tabs | 25/25 Deep Lessons + 5 Studio GUIs | `[██████████] 100%` |
 | **Interview Flashcards** | 74 ASIC/PD Cards with 3D Flip | 74/74 Live + Persistence | `[██████████] 100%` |
 | **Live PD Calculators** | 12 Mathematical EDA Engines | 12/12 Real-Time Calculators | `[██████████] 100%` |
@@ -272,7 +275,31 @@ Every module contains an executive summary, governing mathematical formulas, dee
 
 ---
 
-## 🚀 Ongoing & Future Roadmap (Phase 8 Backlog)
+### Phase 8: Firebase Auth, TCL Terminal Practice Lab, Security Hardening, Navigation Fixes & PWA Web App
+- [x] **Interactive TCL Terminal Practice Lab (`#tcl-practice`)**:
+  - Built a safe client-side TCL 8.6 interpreter (zero `eval()` / `new Function()`, loop & recursion guards) with a recursive-descent `expr` evaluator, core control flow, lists, strings, regex, dicts, arrays, and procedures.
+  - Added mock Synopsys ICC2 / PrimeTime `top_riscv_core` design database (`13` cells, `2` SRAM macros, `11` nets, `9` ports) supporting `get_cells`, `get_nets`, `get_ports`, `sizeof_collection`, `foreach_in_collection`, `get_attribute`, `create_clock`, `report_timing`, `report_area`, `report_power`, and `check_design`.
+  - Built Split / Terminal / Editor workspace tabs, `tclsh %` / `icc2_shell >` prompt switcher, command history, quick-insert chips, line-numbered script editor (`Ctrl+Enter`, `Tab`), per-account script persistence, `.tcl` export, and **8 guided validated challenges**.
+  - Promoted **`TCL Lab`** (`#navLinkTclLabTop`) to a top-level navbar link with scrollspy highlight and implemented **viewport Fullscreen mode** (`#tclFullscreenBtn`, `#tclPaneFullscreenBtn`, `Escape` exit, iOS-safe CSS overlay).
+- [x] **Firebase Authentication & Google Sign-In (`educate-vlsi`)**:
+  - Registered official Firebase Web App (`1:362517903516:web:6a10e97824400935671559`) and integrated Firebase v10 compat SDK (`firebase-app-compat.js`, `firebase-auth-compat.js`).
+  - Added **Continue with Google** (`signInWithPopup` + redirect fallback), **Email/Password Sign In & Sign Up**, **Forgot Password** reset email, Google profile photos, profile editing (`updateProfile`), progress JSON export, and `onAuthStateChanged` sync.
+  - Fixed Auth modal CSS bug where `.auth-form { display: flex; }` overrode `[hidden]` (displaying both forms simultaneously). Removed demo account login and all legacy local-only password hashing helpers.
+- [x] **Content Gating, PDF Protection & Odoo Cleanup**:
+  - Gated non-preview chapters (`ece-pn`, `ece-mosfet` free preview), Study Vault items (`day-1` free preview), `#resources`, Silicon Studio, Flashcards, 12 Calculators, Debug Center, TCL Script Generator, TCL Practice Lab, Checklists, and ICC2 Terminal behind Sign In overlays and JS guards, plus a global capture-phase `.pdf` click interceptor.
+  - Encrypted local copies of `LMS_ICC_Lab_Manual.pdf` (19 pp) and `LMS_PD_Notes.pdf` (138 pp) with **AES-256** (`pypdf`) and excluded both from online hosting via `firebase.json` `hosting.ignore`, `sitemap.xml`, Study Vault, and footer (verified `HTTP 404` online). Added `Cache-Control: no-cache, must-revalidate` for `**/*.pdf`.
+  - Deleted `assets/docs/The_Odoo_Blueprint.pdf` and removed all Odoo cards and references across the site (verified `HTTP 404` online and zero references remaining).
+- [x] **Navbar Ergonomics & Brand Header Fixes**:
+  - Changed `body` from `overflow-x: hidden` to `overflow-x: clip` and pinned `.navbar.scrolled` with `position: fixed; top: 0` + `#navbarSpacer` + `html { scroll-padding-top: 68px; }` so the minimized `52px` nav container always remains visible on scroll with zero layout jump.
+  - Fixed `.brand-title` wrapping (`Educate` above `VLSI`) with `flex-shrink: 0; white-space: nowrap;` and responsive `<= 1280px` spacing.
+- [x] **Progressive Web App (PWA) Support**:
+  - Generated square PNG app icons (`180`, `192`, `512`, `512-maskable`) under `assets/icons/`.
+  - Added `manifest.json` (`standalone`, shortcuts) and `sw.js` (network-first shell caching with strict bypass for Firebase Auth, Google APIs, cross-origin CDNs, `.pdf`, and `.mp4`) plus `no-cache` headers in `firebase.json`.
+  - Added slide-up **Install EducateVLSI App** banner (`#pwaInstallBanner`) for new visitors with native `beforeinstallprompt`, iOS Safari Add-to-Home-Screen guide, 7-day dismissal memory, and persistent footer install button.
+
+---
+
+## 🚀 Ongoing & Future Roadmap (Phase 9 Backlog)
 
 The following items are planned for future iterations of the platform:
 
@@ -284,8 +311,12 @@ The following items are planned for future iterations of the platform:
   - Lightweight canvas component allowing users to load and visualize basic standard cell and macro pin placement coordinates.
 - [ ] **Exportable Study Certificates**:
   - Generate a downloadable SVG/PDF "Physical Design Foundations Certificate" upon completing all 24 modules, 24 study labs, and 74 flashcards.
-- [ ] **Offline PWA Support**:
-  - Add `manifest.json` and a ServiceWorker to allow one-click installation on desktop/mobile as an offline Progressive Web App.
+- [x] **Offline PWA Support**:
+  - Added `manifest.json`, PNG app icons, Service Worker (`sw.js`), and install notification banner for desktop and mobile.
+- [ ] **Cloud Firestore Cross-Device Sync**:
+  - Sync lesson completion, flashcard mastery, checklists, TCL challenge progress, and saved scripts to Firestore keyed by Firebase Auth `uid`.
+- [ ] **Firebase Storage + Cloud Functions for Protected PDFs**:
+  - Serve gated/PIN-protected manuals server-side with rate-limited verification and expiring signed URLs.
 
 ---
 
