@@ -4337,11 +4337,20 @@ html, body {
   pointer-events: auto;
 }
 
+.auth-modal-backdrop[hidden],
+.auth-form[hidden],
+.auth-alert[hidden],
+[hidden] {
+  display: none !important;
+}
+
 .auth-modal-dialog {
   width: 100%;
-  max-width: 470px;
-  max-height: 92vh;
+  max-width: 460px;
+  max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-primary);
   border: 1px solid var(--border-medium);
   border-radius: var(--radius-xl);
@@ -4349,6 +4358,7 @@ html, body {
   box-shadow: var(--shadow-lg), var(--shadow-glow);
   transform: translateY(18px) scale(0.98);
   transition: transform var(--transition-normal);
+  position: relative;
 }
 
 .profile-modal-dialog {
@@ -4534,6 +4544,157 @@ html, body {
   width: 100%;
   justify-content: center;
   font-size: 0.84rem;
+}
+
+.auth-switch-hint {
+  text-align: center;
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  margin-top: 0.15rem;
+}
+
+.auth-switch-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-cyan);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.auth-switch-link:hover {
+  color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Member Content Gating & Locked Section Overlays
+   ========================================================================== */
+.auth-gated-host {
+  position: relative;
+  border-radius: var(--radius-lg);
+}
+
+.auth-gated-host.is-locked {
+  min-height: 290px;
+  overflow: hidden;
+}
+
+.auth-gated-host.is-locked > .auth-gate-blur-target {
+  filter: blur(5px) saturate(0.75);
+  opacity: 0.42;
+  pointer-events: none !important;
+  user-select: none !important;
+  max-height: 460px;
+  overflow: hidden;
+}
+
+.auth-gate-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: radial-gradient(circle at center, rgba(7, 9, 14, 0.72) 0%, rgba(7, 9, 14, 0.88) 100%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+}
+
+[data-theme="light"] .auth-gate-overlay {
+  background: radial-gradient(circle at center, rgba(248, 245, 238, 0.78) 0%, rgba(248, 245, 238, 0.94) 100%);
+  border-color: #d4cbbd;
+}
+
+.auth-gate-card {
+  max-width: 440px;
+  width: 100%;
+  text-align: center;
+  padding: 1.85rem 1.65rem;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg), var(--shadow-glow);
+}
+
+.auth-gate-icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 0.9rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(0, 242, 254, 0.16), rgba(139, 92, 246, 0.18));
+  border: 1px solid var(--border-bright);
+  color: var(--accent-cyan);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-gate-title {
+  font-family: var(--font-heading);
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-bottom: 0.45rem;
+}
+
+.auth-gate-desc {
+  font-size: 0.87rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 1.2rem;
+}
+
+.auth-gate-actions {
+  display: flex;
+  gap: 0.65rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.auth-gate-actions button {
+  padding: 0.6rem 1.2rem;
+  font-size: 0.86rem;
+}
+
+.learn-module-card.is-locked-card,
+.study-vault-card.is-locked-card {
+  position: relative;
+  border-color: rgba(245, 158, 11, 0.28);
+}
+
+.learn-module-card.is-locked-card .learn-card-desc,
+.study-vault-card.is-locked-card .study-card-desc {
+  opacity: 0.78;
+}
+
+.badge-lock-pin {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--accent-amber);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+}
+
+.badge-lock-auth {
+  background: rgba(139, 92, 246, 0.14);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, 0.42);
+}
+
+[data-theme="light"] .badge-lock-auth {
+  color: #6d28d9;
+  background: rgba(124, 58, 237, 0.1);
+}
+
+.btn-locked-action {
+  background: rgba(139, 92, 246, 0.14) !important;
+  border-color: rgba(139, 92, 246, 0.45) !important;
+  color: var(--text-primary) !important;
 }
 
 .auth-storage-note {

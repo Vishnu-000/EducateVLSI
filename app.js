@@ -2059,6 +2059,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initTerminalCopy();
   initKeyboardShortcuts();
   updateProgressTracker();
+  initFooterStudyGates();
+  applyAuthGates();
 });
 
 /* ==========================================================================
@@ -3326,6 +3328,7 @@ function initTerminalCopy() {
    ========================================================================== */
 function initKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
+    if (!state.currentUser) return;
     const activeEl = document.activeElement;
     const tag = activeEl ? activeEl.tagName : '';
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (activeEl && activeEl.isContentEditable)) return;
@@ -3445,6 +3448,7 @@ const LESSON_GUI_MAP = {
 };
 
 window.launchStudioGui = function(tabName) {
+  if (!requireAuth('Please sign in to use the Interactive Silicon Studio & GUI Lab.')) return;
   closeLessonModal();
   const studioWrap = document.getElementById('siliconStudioWrap');
   if (studioWrap) {
@@ -5016,17 +5020,20 @@ function renderLearnModules() {
 
   grid.innerHTML = lessons.map(lesson => {
     const isStudied = state.studiedLessonIds.has(lesson.id);
+    const isLocked = !state.currentUser && !FREE_PREVIEW_LESSON_IDS.has(lesson.id);
     const track = LEARN_TRACKS.find(t => t.id === lesson.trackId) || { badge: 'Track' };
     const guiInfo = LESSON_GUI_MAP[lesson.id];
 
     return `
-      <article class="learn-module-card ${isStudied ? 'studied' : ''}" id="card-lesson-${lesson.id}" onclick="openLessonModal('${lesson.id}')" style="cursor: pointer;" title="Click to read full study notes & interview Q&A">
+      <article class="learn-module-card ${isStudied ? 'studied' : ''} ${isLocked ? 'is-locked-card' : ''}" id="card-lesson-${lesson.id}" onclick="openLessonModal('${lesson.id}')" style="cursor: pointer;" title="${isLocked ? 'Sign in to unlock this chapter' : 'Click to read full study notes & interview Q&A'}">
         <div>
           <div class="learn-card-header">
             <span class="module-number-tag">LESSON ${lesson.number}</span>
             <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
-              ${guiInfo ? `<button class="btn-open-interactive" onclick="event.stopPropagation(); launchStudioGui('${guiInfo.tab}')" title="Open Interactive Simulator">${guiInfo.label}</button>` : ''}
-              <span class="badge ${isStudied ? 'badge-emerald' : 'badge-cyan'}">${isStudied ? '✓ Studied' : track.badge}</span>
+              ${guiInfo && !isLocked ? `<button class="btn-open-interactive" onclick="event.stopPropagation(); launchStudioGui('${guiInfo.tab}')" title="Open Interactive Simulator">${guiInfo.label}</button>` : ''}
+              ${isLocked
+                ? `<span class="badge badge-lock-auth">🔒 Sign In</span>`
+                : `<span class="badge ${isStudied ? 'badge-emerald' : 'badge-cyan'}">${isStudied ? '✓ Studied' : (!state.currentUser ? 'Free Preview' : track.badge)}</span>`}
             </div>
           </div>
           <h3 class="learn-card-title">${lesson.title}</h3>
@@ -5037,8 +5044,8 @@ function renderLearnModules() {
         </div>
         <div class="learn-card-footer">
           <span style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-muted);">${lesson.duration || '20 min read'}</span>
-          <button class="btn-open-lesson" onclick="event.stopPropagation(); openLessonModal('${lesson.id}')" title="Open Study Notes & Q&A">
-            <span>Read Study Notes</span>
+          <button class="btn-open-lesson ${isLocked ? 'btn-locked-action' : ''}" onclick="event.stopPropagation(); openLessonModal('${lesson.id}')" title="${isLocked ? 'Sign in to unlock this chapter' : 'Open Study Notes & Q&A'}">
+            <span>${isLocked ? '🔒 Sign In to Read' : 'Read Study Notes'}</span>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </button>
         </div>
@@ -5167,6 +5174,11 @@ window.openLessonModal = function(lessonId) {
   const lesson = LEARN_LESSONS.find(l => l.id === lessonId);
   if (!lesson) {
     console.warn('Lesson not found:', lessonId);
+    return;
+  }
+
+  if (!state.currentUser && !FREE_PREVIEW_LESSON_IDS.has(lesson.id)) {
+    requireAuth(`Sign in or create a free account to unlock "${lesson.title}" and all ${LEARN_LESSONS.length} chapters.`);
     return;
   }
 
@@ -5609,11 +5621,19 @@ function renderStudyVault() {
       iconSvg = '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>';
     }
 
+    const isPinLocked = PIN_LOCKED_FILES.has(it.file);
+    const isAuthLocked = !state.currentUser && !FREE_PREVIEW_STUDY_IDS.has(it.id);
+
     return `
-      <article class="study-vault-card" id="card-${it.id}">
+      <article class="study-vault-card ${(isAuthLocked || isPinLocked) ? 'is-locked-card' : ''}" id="card-${it.id}">
         <div>
           <div class="study-card-header">
-            <span class="study-tag ${tagClass}">${it.badge}</span>
+            <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+              <span class="study-tag ${tagClass}">${it.badge}</span>
+              ${isPinLocked ? `<span class="badge badge-lock-pin" style="font-size:0.66rem;">🔒 PIN Required</span>` : ''}
+              ${(!isPinLocked && isAuthLocked) ? `<span class="badge badge-lock-auth" style="font-size:0.66rem;">🔒 Sign In</span>` : ''}
+              ${(!isPinLocked && !isAuthLocked && !state.currentUser) ? `<span class="badge badge-emerald" style="font-size:0.66rem;">Free Preview</span>` : ''}
+            </div>
             <span style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">${it.type}</span>
           </div>
           <h3 class="study-card-title">${it.title}</h3>
@@ -5623,13 +5643,18 @@ function renderStudyVault() {
           </div>
         </div>
         <div class="study-card-footer">
-          <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted);">D:\\EducateVLSI\\Study</span>
-          <a href="${it.file}" target="_blank" rel="noopener noreferrer" class="btn-study-launch ${btnClass}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              ${iconSvg}
-            </svg>
-            <span>${actionLabel}</span>
-          </a>
+          <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted);">${isPinLocked ? 'AES-256 Encrypted PDF' : 'EducateVLSI Study Vault'}</span>
+          ${isAuthLocked
+            ? `<button type="button" class="btn-study-launch btn-locked-action" onclick="requireAuth('Sign in to access the Study Vault materials.')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span>Sign In to Open</span>
+              </button>`
+            : `<a href="${it.file}" target="_blank" rel="noopener noreferrer" class="btn-study-launch ${btnClass}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  ${iconSvg}
+                </svg>
+                <span>${isPinLocked ? 'Unlock PDF (PIN) ↗' : actionLabel}</span>
+              </a>`}
         </div>
       </article>
     `;
@@ -6573,8 +6598,110 @@ function renderLogicGateSim() {
    ========================================================================== */
 const AUTH_USERS_KEY = 'educatevlsi_users';
 const AUTH_SESSION_KEY = 'educatevlsi_session';
-const DEMO_USER_EMAIL = 'demo@educatevlsi.com';
-const DEMO_USER_PASS = 'vlsi2026';
+const FREE_PREVIEW_LESSON_IDS = new Set(['ece-pn', 'ece-mosfet']);
+const FREE_PREVIEW_STUDY_IDS = new Set(['day-1']);
+const PIN_LOCKED_FILES = new Set(['study/LMS_ICC_Lab_Manual.pdf', 'study/LMS_PD_Notes.pdf']);
+
+const AUTH_GATED_SECTIONS = [
+  { selector: '#siliconStudioWrap', label: 'Interactive Silicon Studio', desc: 'Sign in to run the live CMOS, STA, MOSFET, ASIC flow, and stick-layout simulators.' },
+  { selector: '#flashcards .container', label: 'Interview Flashcards Studio', desc: 'Sign in to flip cards, filter tracks, search questions, and save mastery progress.' },
+  { selector: '#calculators .container', label: '12 Live PD Calculators', desc: 'Sign in to use all real-time physical design timing, power, RC, and EM calculators.' },
+  { selector: '#debug .container', label: 'EDA Debug Center', desc: 'Sign in to access the 10-point triage playbook and tool error diagnostics.' },
+  { selector: '#tcl-generator .container', label: 'TCL Script Generator', desc: 'Sign in to customize and export production-ready Synopsys/Cadence TCL scripts.' },
+  { selector: '#tcl-practice .container', label: 'TCL Terminal Practice Lab', desc: 'Sign in to use the interactive TCL shell, script editor, and guided VLSI challenges.' },
+  { selector: '#checklists .container', label: 'Stage Gate Checklists', desc: 'Sign in to track and save your tapeout signoff verification progress.' },
+  { selector: '#terminal .container', label: 'Synopsys ICC2 Command Terminal', desc: 'Sign in to unlock and copy the interactive EDA command cheatsheet.' }
+];
+
+function requireAuth(message) {
+  if (state.currentUser) return true;
+  openAuthModal('login');
+  if (message) {
+    showAuthError(message);
+    showToast(message);
+  }
+  return false;
+}
+
+function applyAuthGates() {
+  const isAuthed = !!state.currentUser;
+
+  AUTH_GATED_SECTIONS.forEach(cfg => {
+    const container = document.querySelector(cfg.selector);
+    if (!container) return;
+
+    // For full section containers, wrap all children AFTER .section-header into a blur target so headings remain readable while browsing
+    let host = container.querySelector(':scope > .auth-gated-host');
+    if (!host) {
+      if (cfg.selector === '#siliconStudioWrap') {
+        host = container;
+        host.classList.add('auth-gated-host');
+        let inner = host.querySelector(':scope > .auth-gate-blur-target');
+        if (!inner) {
+          inner = document.createElement('div');
+          inner.className = 'auth-gate-blur-target';
+          while (host.firstChild) inner.appendChild(host.firstChild);
+          host.appendChild(inner);
+        }
+      } else {
+        host = document.createElement('div');
+        host.className = 'auth-gated-host';
+        const inner = document.createElement('div');
+        inner.className = 'auth-gate-blur-target';
+        const children = Array.from(container.children);
+        children.forEach(child => {
+          if (!child.classList.contains('section-header')) inner.appendChild(child);
+        });
+        host.appendChild(inner);
+        container.appendChild(host);
+      }
+    }
+
+    let overlay = host.querySelector(':scope > .auth-gate-overlay');
+    if (!isAuthed) {
+      host.classList.add('is-locked');
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'auth-gate-overlay';
+        overlay.innerHTML = `
+          <div class="auth-gate-card">
+            <div class="auth-gate-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </div>
+            <h3 class="auth-gate-title">Sign In to Access ${escapeHtml(cfg.label)}</h3>
+            <p class="auth-gate-desc">${escapeHtml(cfg.desc)}</p>
+            <div class="auth-gate-actions">
+              <button type="button" class="btn-primary" data-gate-open="login">Sign In</button>
+              <button type="button" class="btn-secondary" data-gate-open="register">Create Account</button>
+            </div>
+          </div>
+        `;
+        overlay.querySelectorAll('[data-gate-open]').forEach(btn => {
+          btn.addEventListener('click', () => openAuthModal(btn.dataset.gateOpen));
+        });
+        host.appendChild(overlay);
+      }
+    } else {
+      host.classList.remove('is-locked');
+      if (overlay) overlay.remove();
+    }
+  });
+}
+
+function initFooterStudyGates() {
+  document.querySelectorAll('footer a[href^="study/"]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      const href = link.getAttribute('href') || '';
+      if (href === 'study/day1_cmos_foundations.html') return; // free preview
+      if (!state.currentUser) {
+        e.preventDefault();
+        requireAuth('Sign in to access full Study Vault labs and manuals.');
+      }
+    });
+  });
+}
 
 function escapeHtml(str) {
   return String(str == null ? '' : str)
@@ -6687,9 +6814,11 @@ function refreshAllProgressViews() {
   if (typeof renderGridView === 'function') renderGridView();
   if (typeof updateLearnProgress === 'function') updateLearnProgress();
   if (typeof renderLearnModules === 'function') renderLearnModules();
+  if (typeof renderStudyVault === 'function') renderStudyVault();
   if (typeof renderChecklistItems === 'function') renderChecklistItems();
   if (typeof refreshTclLabUI === 'function') refreshTclLabUI();
   updateAuthUI();
+  applyAuthGates();
 }
 
 function loadSession() {
@@ -6722,20 +6851,17 @@ function clearSession() {
   sessionStorage.removeItem(AUTH_SESSION_KEY);
 }
 
-async function ensureDemoAccount() {
+function purgeLegacyDemoAccount() {
+  const legacyEmail = 'demo' + '@educatevlsi.com';
   const users = loadUsersMap();
-  if (!users[DEMO_USER_EMAIL]) {
-    const salt = generateSalt();
-    const hash = await hashPassword(DEMO_USER_PASS, salt);
-    users[DEMO_USER_EMAIL] = {
-      name: 'Demo Engineer',
-      email: DEMO_USER_EMAIL,
-      role: 'Physical Design Engineer',
-      salt,
-      passwordHash: hash,
-      createdAt: new Date().toISOString()
-    };
+  if (users[legacyEmail]) {
+    delete users[legacyEmail];
     saveUsersMap(users);
+  }
+  localStorage.removeItem(getUserDataKey(legacyEmail));
+  if (state.currentUser && state.currentUser.email === legacyEmail) {
+    clearSession();
+    state.currentUser = null;
   }
 }
 
@@ -6749,7 +6875,7 @@ function initAuthSystem() {
     } catch (err) { /* keep current */ }
   }
 
-  ensureDemoAccount();
+  purgeLegacyDemoAccount();
   updateAuthUI();
 
   // Trigger buttons
@@ -6798,6 +6924,16 @@ function initAuthSystem() {
     btn.addEventListener('click', () => switchAuthTab(btn.dataset.authtab));
   });
 
+  // Switch links inside Login / Register forms
+  document.querySelectorAll('[data-switch-authtab]').forEach(btn => {
+    btn.addEventListener('click', () => switchAuthTab(btn.dataset.switchAuthtab));
+  });
+
+  // Clear error banner as user types
+  document.querySelectorAll('#authModalBackdrop input').forEach(input => {
+    input.addEventListener('input', hideAuthError);
+  });
+
   // Password visibility toggles
   document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -6841,18 +6977,6 @@ function initAuthSystem() {
       loginForm.reset();
       const rememberBox = document.getElementById('loginRemember');
       if (rememberBox) rememberBox.checked = true;
-    });
-  }
-
-  // Demo Account quick login
-  const demoBtn = document.getElementById('authDemoLoginBtn');
-  if (demoBtn) {
-    demoBtn.addEventListener('click', async () => {
-      hideAuthError();
-      await ensureDemoAccount();
-      const users = loadUsersMap();
-      const demoUser = users[DEMO_USER_EMAIL];
-      if (demoUser) completeSignIn(demoUser, true);
     });
   }
 
@@ -6972,8 +7096,9 @@ function initAuthSystem() {
       clearSession();
       state.currentUser = null;
       closeProfileModal();
-      updateAuthUI();
-      showToast('Signed out. You are now in Guest Mode.');
+      if (typeof closeLessonModal === 'function') closeLessonModal();
+      refreshAllProgressViews();
+      showToast('Signed out. Protected sections and chapters are now locked.');
     });
   }
 }
@@ -7012,10 +7137,19 @@ function openAuthModal(tab = 'login') {
   }, 80);
 }
 
+function resetAuthPasswordFields() {
+  document.querySelectorAll('#authModalBackdrop [data-toggle-pw]').forEach(btn => {
+    const input = document.getElementById(btn.dataset.togglePw);
+    if (input) input.type = 'password';
+    btn.textContent = 'Show';
+  });
+}
+
 function closeAuthModal() {
   const backdrop = document.getElementById('authModalBackdrop');
   if (!backdrop) return;
   backdrop.classList.remove('open');
+  resetAuthPasswordFields();
   if (!document.getElementById('profileModalBackdrop')?.classList.contains('open')) {
     document.body.style.overflow = '';
   }
@@ -7023,6 +7157,7 @@ function closeAuthModal() {
 
 function switchAuthTab(tab) {
   hideAuthError();
+  resetAuthPasswordFields();
   const isLogin = tab === 'login';
   document.getElementById('authTabLogin')?.classList.toggle('active', isLogin);
   document.getElementById('authTabLogin')?.setAttribute('aria-selected', String(isLogin));
@@ -8412,6 +8547,7 @@ function updateLineNumbers() {
 }
 
 function executeTclInput(code, label = null) {
+  if (!requireAuth('Please sign in to run commands in the TCL Terminal Practice Lab.')) return;
   if (!tclInterp) return;
   const trimmed = String(code || '').trim();
   if (!trimmed) return;

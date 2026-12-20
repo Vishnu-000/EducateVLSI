@@ -2656,8 +2656,8 @@
             <li><a href="study/day2_sequential_logic.html" target="_blank">Day 2: Sequential Logic Lab</a></li>
             <li><a href="study/Phase2_Part1_VLSI_Fundamentals.html" target="_blank">Phase 2: File Ecosystem (.lib/.lef)</a></li>
             <li><a href="study/Phase2_Part2_Floorplan_Power_Placement.html" target="_blank">Phase 2: OpenROAD Placement Lab</a></li>
-            <li><a href="study/LMS_ICC_Lab_Manual.pdf" target="_blank">Synopsys ICC Lab Manual (PDF)</a></li>
-            <li><a href="study/LMS_PD_Notes.pdf" target="_blank">Complete PD Notes (22.7 MB)</a></li>
+            <li><a href="study/LMS_ICC_Lab_Manual.pdf" target="_blank" data-pin-pdf="true">Synopsys ICC Lab Manual (PDF) 🔒 PIN</a></li>
+            <li><a href="study/LMS_PD_Notes.pdf" target="_blank" data-pin-pdf="true">Complete PD Notes (22.7 MB) 🔒 PIN</a></li>
             <li><a href="study/Blueprint_to_Silicon.pdf" target="_blank">Blueprint to Silicon Guide</a></li>
           </ul>
         </div>
@@ -2729,10 +2729,7 @@
           </label>
         </div>
         <button type="submit" class="btn-primary auth-submit-btn">Sign In</button>
-        <div class="auth-divider"><span>or test immediately</span></div>
-        <button type="button" class="btn-secondary auth-demo-btn" id="authDemoLoginBtn">
-          <span>Try Demo Account (demo@educatevlsi.com)</span>
-        </button>
+        <p class="auth-switch-hint">New to EducateVLSI? <button type="button" class="auth-switch-link" data-switch-authtab="register">Create an account</button></p>
       </form>
 
       <!-- Register Form -->
@@ -2764,9 +2761,13 @@
         </div>
         <div class="auth-field">
           <label for="regPasswordConfirm">Confirm Password</label>
-          <input type="password" id="regPasswordConfirm" class="auth-input" placeholder="Re-enter your password" required minlength="6" autocomplete="new-password">
+          <div class="auth-password-wrap">
+            <input type="password" id="regPasswordConfirm" class="auth-input" placeholder="Re-enter your password" required minlength="6" autocomplete="new-password">
+            <button type="button" class="auth-eye-btn" data-toggle-pw="regPasswordConfirm" aria-label="Toggle password visibility">Show</button>
+          </div>
         </div>
         <button type="submit" class="btn-primary auth-submit-btn">Create Free Account</button>
+        <p class="auth-switch-hint">Already have an account? <button type="button" class="auth-switch-link" data-switch-authtab="login">Sign in</button></p>
       </form>
 
       <div class="auth-storage-note">
